@@ -12,9 +12,15 @@ LaTeX muss nicht installiert sein. Nonius bringt Tectonic samt Paketen mit und s
 
 ## Was drin ist
 
-**Schreiben und Formatieren.** Die Formatleiste kennt Formatvorlagen, Schriftart und Größe, Textfarbe und Markierung, Ausrichtung, Listen und Zeilenabstand. Unter „Gestaltung“ stellst du Schriften, Überschriften, Seitenränder, Kopf- und Fußzeile für die ganze Arbeit ein und siehst die Seite dabei. Inhalts-, Abbildungs- und Tabellenverzeichnis entstehen von selbst, ein Klick auf einen Eintrag springt in den Text.
+**Schreiben und Formatieren.** Die Formatleiste kennt Formatvorlagen, Schriftart und Größe, Textfarbe und Markierung, Ausrichtung, Listen und Zeilenabstand. Geschrieben wird auf A4-Blättern mit denselben Rändern wie im PDF, umschaltbar auf fortlaufenden Text. Unter „Gestaltung“ stellst du Schriften, Überschriften, Seitenränder, Kopf- und Fußzeile für die ganze Arbeit ein und siehst die Seite dabei. Inhalts-, Abbildungs- und Tabellenverzeichnis entstehen von selbst, ein Klick auf einen Eintrag springt in den Text.
 
 Text aus Word, Pages oder dem Browser bringt beim Einsetzen Überschriften, Listen, Tabellen, Links und Farben mit. Schrift und Größe kommen aus der eigenen Arbeit.
+
+**Kopf- und Fußzeile.** Doppelklick auf den Seitenrand öffnet sie. Oben und unten gibt es je drei Felder für eigenen Text und Bausteine wie Seitenzahl, Kapitel, Titel oder Name. Seitenzahlen im Vorspann laufen auf Wunsch römisch.
+
+**Quellen und Verweise.** Zitiert wird mit Nummern, Kürzeln, Autor und Jahr oder als Fußnote. Ein Klick auf ein Zitat oder einen Verweis ändert Seite und Form. Abkürzungen findet Nonius im Text und baut daraus das Verzeichnis.
+
+**In Ruhe schreiben.** Fokus blendet alles außer dem aktuellen Absatz ab, „Schreibmaschine“ hält die Zeile in der Mitte. Notizen an dich selbst stehen im Text, aber nicht im PDF. Dazu Suchen und Ersetzen über alle Kapitel, ein Wortziel und die Tage bis zur Abgabe.
 
 **Rechnen.** `F := 12 kN` legt eine Größe an, `σ := F/A = MPa` rechnet und zeigt Formel, eingesetzte Zahlen und Ergebnis. Einheiten werden geprüft. Werte lassen sich im Text einsetzen und ändern sich mit, wenn sich die Eingabe ändert. Es gibt Matrizen, Gleichungslöser, Ableitung, Integral, Nachweise mit „erfüllt“ und Diagramme.
 

@@ -88,3 +88,37 @@ test('Angaben: Zitierweise, Abkürzungen, Logo, Erklärung', { timeout: 60000 },
   assert.match(m, /\\AngabeHilfsmittel\}\{DeepL\}/);
   assert.deepEqual(x.fehler, []);
 });
+
+test('Einstellungen, Fokus, Ersetzen in der ganzen Arbeit, Ziel', { timeout: 60000 }, async (t) => {
+  const x = await starte();
+  t.after(() => ende(x));
+  const w = await arbeit(x, 'Beispiel ansehen');
+  await w.waitForSelector('.seitenwechsel');
+  await w.tu('einstellungen'); await w.foto('einstellungen');
+  await w.click('.blatt button:has-text("Dunkel")'); await w.click('.schalter:has-text("Fokus")'); await w.click('.schalter:has-text("Schreibmaschine")');
+  // Playwright gibt die Farben selbst vor, deshalb zählt hier, was macOS mitgeteilt wird
+  await w.waitForTimeout(200);
+  assert.equal(await x.app.evaluate(({ nativeTheme }) => nativeTheme.themeSource), 'dark');
+  await w.emulateMedia({ colorScheme: 'dark' });
+  await w.click('.blatt button:has-text("Fertig")');
+  await w.waitForSelector('.fokus .im-fokus');
+  await w.click('.cm-content'); await w.p('Control+End'); await w.t(' Ein neuer Satz.'); await w.waitForTimeout(300);
+  await w.foto('fokus-dunkel');
+  const mitte = await w.evaluate(() => { const v = window.__nonius.ed.view, r = v.scrollDOM.getBoundingClientRect(), c = v.coordsAtPos(v.state.selection.main.head); return (c.top - r.top) / r.height; });
+  assert.ok(mitte > 0.35 && mitte < 0.65, `Zeile steht bei ${mitte}`);
+  // Ersetzen geht über Kapitel, lässt aber Marken und Rechnungen in Ruhe, und lässt sich widerrufen
+  const alles = () => w.evaluate(() => [...window.__nonius.a.texte.values()].join('\n'));
+  const vorher = await alles();
+  await w.tu('ersetzen');
+  await w.fill('.blatt input >> nth=0', 'Anker'); await w.fill('.blatt input >> nth=1', 'Bolzen');
+  await w.click('.schalter:has-text("Nur ganze")'); await w.waitForSelector('.funde mark'); await w.foto('ersetzen');
+  await w.click('.blatt button:has-text("Alle ersetzen")');
+  assert.match(await alles(), /Der Bolzen hält/); assert.match(await alles(), /Der Bolzen besteht/);
+  assert.match(await alles(), /Zuganker/);
+  await w.click('button:has-text("Widerrufen")');
+  assert.equal(await alles(), vorher);
+  await w.click('.woerter'); await w.click('.menue button:has-text("Ziel festlegen")'); await w.fill('.blatt input', '1.000'); await w.click('.blatt button:has-text("Übernehmen")');
+  await w.waitForFunction(() => /\d+ %/.test(document.querySelector('.woerter').textContent));
+  await w.tu('fokus'); await w.waitForSelector('.im-fokus', { state: 'detached' });
+  assert.deepEqual(x.fehler, []);
+});

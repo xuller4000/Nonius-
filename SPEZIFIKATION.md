@@ -1,6 +1,6 @@
 # Nonius: Aufbau
 
-Stand der Fassung 1.0. Wer etwas ändert, ändert es auch hier.
+Stand der Fassung 1.1. Wer etwas ändert, ändert es auch hier.
 
 ## Grundsätze
 
@@ -28,6 +28,14 @@ Nichts geht verloren. Jede Änderung wird nach kurzer Pause gesichert, erst in e
 Ein Absatz ist eine Zeile. Zeichenformate sind ein Modell (`src/editor/zeichen.ts`): Eine Zeile wird in Zeichen mit ihrem Stil zerlegt, geändert und wieder als geklammertes LaTeX geschrieben. So kann keine halbe Klammer entstehen, auch nicht beim Löschen über Formatgrenzen. Reihenfolge von außen nach innen: Schrift, Größe, Farbe, fett, kursiv, Kapitälchen, fest, Marker, unterstrichen, durchgestrichen, hoch, tief.
 
 Eigene Befehle in `layout.tex`: `\groesse{pt}{…}`, `\schrift{Name}{…}`, `\markiert{RRGGBB}{…}`. Fehlt eine Schrift auf einem Rechner, nimmt LaTeX einen freien Ersatz (Arial wird TeX Gyre Heros, Calibri wird Carlito).
+
+### Seiten
+
+`src/editor/seiten.ts` legt den Text auf Blätter. Gemessen wird das gezeichnete Kapitel ohne Seitenwechsel, danach setzt der Editor an jede volle Seite einen Wechsel aus Fuß, Lücke und Kopf. Absätze werden zwischen zwei Zeilen geteilt, nie bleibt eine Zeile allein, Überschriften ziehen mit. Ränder, Schriftgröße und Zeilenabstand sind dieselben wie im PDF. Den genauen Umbruch bestimmt LaTeX, der Bildschirm liegt meist ein bis zwei Zeilen daneben. Seitenzahlen und Seitenverweise kommen aus dem letzten PDF, das Nonius dafür im Hintergrund setzt.
+
+## Kopf, Fuß, Quellen, Verweise
+
+Felder der Kopf- und Fußzeile sind Text mit Bausteinen in geschweiften Klammern (`{Seite}`, `{Kapitel}` …, Liste in `BAUSTEINE`). Alles, was für die ganze Arbeit gilt, steht in `gestaltung.tex` oder in den markierten Blöcken von `arbeit.tex`. Im Text bleibt es bei gewöhnlichen Befehlen: `\cite`, `\textcite`, `\autoref`, `\pageref`. Die Zitierweise ändert deshalb kein Zeichen im Kapitel. `\notiz{…}` erscheint nur auf Wunsch am Rand des PDFs.
 
 ## Rechnen
 

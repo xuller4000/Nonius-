@@ -65,3 +65,13 @@ export function angabenblatt(a: Arbeit, reiter: Reiter = 'titel') {
   blatt('Angaben zur Arbeit', [h('div', { class: 'angaben' }, segmente([['titel', 'Titelseite'], ['teile', 'Bestandteile'], ['quellen', 'Quellen'], ['abk', 'Abkürzungen'], ['erkl', 'Erklärung']], reiter, (x) => { reiter = x; bau(); }), inhalt)],
     [{ text: 'Abbrechen' }, { text: 'Übernehmen', art: 'haupt', an: () => { n.abkuerzungen = n.abkuerzungen.filter((x) => x.kurz.trim() || x.lang.trim()); a.kopf.angaben = n; a.angabenGeaendert(); } }], true);
 }
+
+const MONATE = ['jan', 'feb', 'mär', 'apr', 'mai', 'jun', 'jul', 'aug', 'sep', 'okt', 'nov', 'dez'];
+/** Tage bis zu einem Datum wie „15. Juli 2027“, „15.07.2027“ oder „2027-07-15“ */
+export function tageBis(t: string, von = new Date()): number | undefined {
+  let m = /(\d{4})-(\d\d)-(\d\d)/.exec(t), d: Date | undefined;
+  if (m) d = new Date(+m[1], +m[2] - 1, +m[3]);
+  else if ((m = /(\d{1,2})\.\s*(\d{1,2})\.\s*(\d{4})/.exec(t))) d = new Date(+m[3], +m[2] - 1, +m[1]);
+  else if ((m = /(\d{1,2})\.?\s*([a-zä]{3})[a-z]*\.?\s*(\d{4})/i.exec(t)) && MONATE.includes(m[2].toLowerCase())) d = new Date(+m[3], MONATE.indexOf(m[2].toLowerCase()), +m[1]);
+  return d && Math.round((d.getTime() - new Date(von.getFullYear(), von.getMonth(), von.getDate()).getTime()) / 864e5);
+}

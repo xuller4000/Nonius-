@@ -3,7 +3,9 @@ export interface SatzErgebnis {
   fehler: { datei: string; zeile: number; text: string }[];
   stellen: { datei: string; zeile: number; seite: number; y: number }[];
 }
+export interface Einstellungen { aussehen: 'system' | 'light' | 'dark'; rechtschreibung: boolean; fokus: boolean; schreibmaschine: boolean; stilles: boolean }
 export interface Nonius {
+  einstellungen(x?: Partial<Einstellungen>): Promise<Einstellungen>; beiEinstellungen(f: (e: Einstellungen) => void): void;
   startInfo(): Promise<Record<'zuletzt' | 'entwuerfe', { pfad: string; name: string; ort: string; zeit: number }[]>>;
   startNeu(v?: string): Promise<void>; startOeffnen(): Promise<void>; startPfad(p: string): Promise<void>; akzent(): Promise<string | undefined>;
   lade(): Promise<{ texte: Record<string, string>; dateien: string[]; titel: string; entwurf: boolean }>;

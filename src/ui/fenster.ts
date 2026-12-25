@@ -14,10 +14,12 @@ import type { Kontext } from '../editor/kontext';
 import { kurz, titel } from '../literatur/bib';
 import { asciiName, griechischAscii } from '../rechnen/baum';
 import { wertAnzeige } from '../rechnen/satz';
-import type { SatzErgebnis } from '../fenster';
+import type { Einstellungen, SatzErgebnis } from '../fenster';
 import { aufsatz, blatt, feld, h, icon, knopf, melde, menue, verzoegert } from './h';
 import { Formatleiste } from './formatleiste';
-import { angabenblatt } from './angaben';
+import { angabenblatt, tageBis } from './angaben';
+import { einstellungsblatt } from './einstellungen';
+import { ersetzenblatt } from './ersetzen';
 import { einsetzen, gestalteEditor, gestaltungsblatt, heute, Verzeichnis, type Werte } from './gestaltung';
 import { Literatur } from './literatur';
 import { Modelle } from './modelle';
@@ -106,6 +108,7 @@ export async function fenster(app: HTMLElement) {
     if (d !== datei || !ed.view.state.doc.length) { datei = d; a.merke({ kapitel: d }); ed.zeige(a.texte.get(d) ?? '', pos ?? m.stellen[d] ?? (a.texte.get(d) ?? '').length); }
     if (pos !== undefined) ed.springe(pos);
     zeichneGliederung();
+    stillSetzen();
   };
   const geheZu = (k: number, pos: number) => { ansicht('text'); oeffneKapitel(a.kopf.kapitel[k].datei, pos); };
 
@@ -325,6 +328,8 @@ export async function fenster(app: HTMLElement) {
     satzStatus.replaceChildren(h('div', {}, h('b', {}, icon('warnung', 15), 'Das PDF ließ sich nicht erzeugen'), ...r.fehler.slice(0, 4).map((x) => h('button', { type: 'button', onclick: () => { const d = x.datei.replace('kapitel/', ''); if (a.texte.has(d)) geheZu(a.indexVon(d), zeilenStart(a.texte.get(d)!, a.zeilen.get(x.datei)?.[x.zeile - 1] ?? 1)); } }, x.text, a.texte.has(x.datei.replace('kapitel/', '')) ? icon('rechts', 12) : undefined)), h('button', { type: 'button', class: 'mehr', onclick: () => blatt('Protokoll', [h('pre', {}, r.log.slice(-6000))], [{ text: 'Schließen', art: 'haupt' }], true) }, 'Protokoll zeigen')));
     return false;
   }
+  /** Hält Seitenzahlen auf dem Blatt aktuell, auch wenn das PDF nicht zu sehen ist */
+  const stillSetzen = verzoegert(() => { if (m.seiten && einst.stilles && !setzt) void setze(); }, 2500);
   const spaeterSetzen = verzoegert(() => { if (m.pdf) void setze(); }, 1800);
   function zeigePdf(an: boolean) {
     m.pdf = an;
@@ -361,7 +366,7 @@ export async function fenster(app: HTMLElement) {
   }
   let woerterZahl = '';
   const zeigeSeite = () => { const s = seiteAn(ed.view.state, ed.view.state.selection.main.head), t = `${s ? `Seite ${s[0]} von ${s[1]} im Kapitel · ` : ''}${woerterZahl}`; if (woerter.textContent !== t) woerter.textContent = t; };
-  const zeigeUmfang = () => { woerterZahl = `${umfang().alle.toLocaleString('de')} Wörter`; zeigeSeite(); };
+  const zeigeUmfang = () => { const n = umfang().alle; woerterZahl = `${n.toLocaleString('de')} Wörter${m.ziel ? ` · ${Math.min(100, Math.floor(n / m.ziel * 100))} %` : ''}`; zeigeSeite(); };
 
   // ---------- Seitenansicht ----------
   const ROEMISCH: [number, string][] = [[100, 'C'], [90, 'XC'], [50, 'L'], [40, 'XL'], [10, 'X'], [9, 'IX'], [5, 'V'], [4, 'IV'], [1, 'I']];
@@ -380,7 +385,7 @@ export async function fenster(app: HTMLElement) {
     beschriftung: (n, ende) => {
       const g = a.kopf.gestaltung, an = a.kopf.angaben, zahl = seitenzahl(n), i = a.indexVon(datei), kap = a.gliederung.find((x) => x.kapitel === i && x.ebene === 0);
       const name = (x?: { nr: string; titel: string }) => (x ? `${x.nr ? `${x.nr}  ` : ''}${klartext(x.titel)}` : '');
-      const w: Werte = { Seite: zahl, Seiten: a.seiteVon('LastPage') ?? '…', Kapitel: name(kap), Abschnitt: name(a.gliederung.filter((x) => x.kapitel === i && x.ebene === 1 && x.pos < ende).at(-1)), Titel: an.titel, Name: an.autor, Art: an.art, Hochschule: an.hochschule, Unternehmen: an.firma, Matrikelnummer: an.matrikel, Abgabe: an.abgabe, Datum: heute() };
+      const w: Werte = { Seite: zahl || '…', Seiten: a.seiteVon('LastPage') ?? '…', Kapitel: name(kap), Abschnitt: name(a.gliederung.filter((x) => x.kapitel === i && x.ebene === 1 && x.pos < ende).at(-1)), Titel: an.titel, Name: an.autor, Art: an.art, Hochschule: an.hochschule, Unternehmen: an.firma, Matrikelnummer: an.matrikel, Abgabe: an.abgabe, Datum: heute() };
       // Auf geraden Seiten liegt innen rechts
       const gerade = g.zweiseitig && Number(zahl || n) % 2 === 0;
       const teil = (z: string[], fuss: boolean) => { const t = z.map((x) => (n > 1 || g.ersteSeite === 'voll' || (g.ersteSeite === 'fuss' && (fuss || x.includes('{Seite}'))) ? einsetzen(x, w) : '')); return gerade ? t.reverse() : t; };
@@ -411,12 +416,14 @@ export async function fenster(app: HTMLElement) {
     zeigeSeite();
   };
   new ResizeObserver(() => { if (m.seiten) { passeBlattAn(); ed.vermesse(); } }).observe(textAnsicht);
-  woerter.addEventListener('click', () => { const u = umfang(); menue(woerter, [{ ueber: 'Umfang' }, { text: `Dieses Kapitel: ${u.hier.toLocaleString('de')} Wörter` }, { text: `Ganze Arbeit: ${u.alle.toLocaleString('de')} Wörter` }, { text: `PDF: ${pdf.anzahl || '–'} Seiten` }]); });
+  woerter.addEventListener('click', () => { const u = umfang(); menue(woerter, [{ ueber: 'Umfang' }, { text: `Dieses Kapitel: ${u.hier.toLocaleString('de')} Wörter` }, { text: `Ganze Arbeit: ${u.alle.toLocaleString('de')} Wörter` }, ...(pdf.anzahl ? [{ text: `PDF: ${pdf.anzahl} Seiten` }] : []), { text: `Heute: ${(u.alle - (m.tag?.start ?? u.alle)).toLocaleString('de', { signDisplay: 'exceptZero' })} Wörter` },
+    ...(() => { const t = tageBis(a.kopf.angaben.abgabe); return t === undefined ? [] : [{ text: t > 1 ? `Noch ${t} Tage bis zur Abgabe` : t === 1 ? 'Morgen ist Abgabe' : t === 0 ? 'Heute ist Abgabe' : 'Abgabetermin ist vorbei', zeichen: 'verlauf' }]; })(),
+    '-', { text: m.ziel ? `Ziel ändern (${m.ziel.toLocaleString('de')} Wörter) …` : 'Ziel festlegen …', an: () => kon.frageText('Wie viele Wörter soll die Arbeit haben?', String(m.ziel ?? ''), '12000', (x) => { const n = Number(x.replace(/\D/g, '')); a.merke({ ziel: n || undefined }); zeigeUmfang(); }) }]); });
 
   function alles() {
-    const befehle: [string, string, string][] = [['Rechnung einfügen', 'rechnung', 'rechnung'], ['Formel einfügen', 'formel', 'formel'], ['Bild einfügen …', 'bild', 'bild'], ['Tabelle einfügen', 'tabelle', 'tabelle'], ['STEP-Modell importieren …', 'modell', 'modell'], ['Zitat einfügen …', 'zitat', 'zitat'], ['Verweis einfügen …', 'verweis', 'verweis'], ['Wert einsetzen …', 'wert', 'wert'], ['Neues Kapitel …', 'plus', 'kapitel'], ['Als PDF exportieren …', 'pdf', 'export-pdf'], ['Als LaTeX exportieren …', 'text', 'export-latex'], ['Gestaltung …', 'gestaltung', 'gestaltung'], ['Inhaltsverzeichnis', 'inhalt', 'ansicht-verzeichnis'], ['Fußnote …', 'text', 'fussnote'], ['Link …', 'teilen', 'link'], ['Seitenumbruch', 'text', 'umbruch'], ['Formatierung löschen', 'radierer', 'ohne-format'], ['Angaben zur Arbeit …', 'info', 'angaben'], ['Prüfen vor der Abgabe', 'haken', 'ansicht-pruefen'], ['Frühere Versionen …', 'drehen', 'verlauf'], ['Kurzanleitung', 'info', 'hilfe']];
+    const befehle: [string, string, string][] = [['Kopf- und Fußzeile …', 'titelseite', 'kopf-fuss'], ['Zitierweise …', 'buch', 'quellenstil'], ['Verweise und Beschriftungen …', 'verweis', 'verweisstil'], ['Abkürzungen …', 'text', 'abkuerzungen'], ['In der ganzen Arbeit ersetzen …', 'suche', 'ersetzen'], ['Notiz an dich …', 'text', 'notiz'], ['Seiten oder fortlaufend', 'titelseite', 'seiten'], ['Einstellungen …', 'gestaltung', 'einstellungen'], ['Rechnung einfügen', 'rechnung', 'rechnung'], ['Formel einfügen', 'formel', 'formel'], ['Bild einfügen …', 'bild', 'bild'], ['Tabelle einfügen', 'tabelle', 'tabelle'], ['STEP-Modell importieren …', 'modell', 'modell'], ['Zitat einfügen …', 'zitat', 'zitat'], ['Verweis einfügen …', 'verweis', 'verweis'], ['Wert einsetzen …', 'wert', 'wert'], ['Neues Kapitel …', 'plus', 'kapitel'], ['Als PDF exportieren …', 'pdf', 'export-pdf'], ['Als LaTeX exportieren …', 'text', 'export-latex'], ['Gestaltung …', 'gestaltung', 'gestaltung'], ['Inhaltsverzeichnis', 'inhalt', 'ansicht-verzeichnis'], ['Fußnote …', 'text', 'fussnote'], ['Link …', 'teilen', 'link'], ['Seitenumbruch', 'text', 'umbruch'], ['Formatierung löschen', 'radierer', 'ohne-format'], ['Angaben zur Arbeit …', 'info', 'angaben'], ['Prüfen vor der Abgabe', 'haken', 'ansicht-pruefen'], ['Frühere Versionen …', 'drehen', 'verlauf'], ['Kurzanleitung', 'info', 'hilfe']];
     palette({ platz: 'Befehl, Kapitel oder Textstelle', leer: 'Nichts gefunden', zu: () => ed.view.focus(), suche: (q) => {
-      const t: Treffer[] = befehle.filter(([n]) => !q || passt(q, n)).slice(0, q ? 5 : 20).map(([n, z, b]) => ({ titel: n, zeichen: z, gruppe: 'Befehle', an: () => tu(b) }));
+      const t: Treffer[] = befehle.filter(([n]) => !q || passt(q, n)).slice(0, q ? 6 : 40).map(([n, z, b]) => ({ titel: n, zeichen: z, gruppe: 'Befehle', an: () => tu(b) }));
       if (!q) return t;
       const g: Treffer[] = a.gliederung.filter((x) => passt(q, x.titel, x.nr)).slice(0, 8).map((x) => ({ titel: `${x.nr} ${klartext(x.titel)}`.trim(), zeichen: 'kapitel', gruppe: 'Gliederung', an: () => geheZu(x.kapitel, x.pos) }));
       const s: Treffer[] = [];
@@ -432,6 +439,11 @@ export async function fenster(app: HTMLElement) {
       case 'jetzt-sichern': (document.activeElement as HTMLElement | null)?.blur(); void a.sichere().then(() => window.nonius.gesichert()); break;
       case 'sichern': void a.sichere().then(() => window.nonius.befehl('sichern')); break;
       case 'sichern-unter': void a.sichere().then(() => window.nonius.befehl('sichern-unter')); break;
+      case 'einstellungen': void window.nonius.einstellungen().then((e) => einstellungsblatt(e, (x) => { Object.assign(e, x); void window.nonius.einstellungen(x); })); break;
+      case 'fokus': case 'schreibmaschine': void window.nonius.einstellungen({ [b]: !einst[b] }); break;
+      case 'ersetzen': ersetzenblatt(a, maskiere, (k, von, bis) => { geheZu(k, von); ed.view.dispatch({ selection: { anchor: von, head: bis }, scrollIntoView: true }); }, (texte) => {
+        for (const [d, t] of texte) if (d === datei) ed.view.dispatch({ changes: { from: 0, to: ed.view.state.doc.length, insert: t }, selection: { anchor: Math.min(ed.view.state.selection.main.head, t.length) } }); else a.setzeText(d, t);
+      }); break;
       case 'angaben': angabenblatt(a); break;
       case 'abkuerzungen': angabenblatt(a, 'abk'); break;
       case 'quellenstil': angabenblatt(a, 'quellen'); break;
@@ -488,6 +500,7 @@ export async function fenster(app: HTMLElement) {
         if (n) melde(`${n} exportiert`, 'gut');
       })(); break;
       case 'export-latex': void a.sichere().then(() => window.nonius.exportLatex()).then((n) => { if (n) melde(`${n} exportiert. In Overleaf „Upload Project“ wählen.`, 'gut'); }).catch((e: Error) => melde(e.message, 'schlecht')); break;
+      case 'normal': m.schrift = 16; a.merke({}); schrift(); break;
       case 'groesser': case 'kleiner': m.schrift = Math.max(12, Math.min(26, m.schrift + (b === 'groesser' ? 1 : -1))); a.merke({}); schrift(); break;
       default: {
         const x = /^(ansicht|absatz)-(.+)$/.exec(b);
@@ -500,6 +513,12 @@ export async function fenster(app: HTMLElement) {
   window.nonius.beiTitel((t) => { titelText.textContent = t.titel; zustand.textContent = t.entwurf ? 'Noch nicht gesichert' : 'Gesichert'; entwurf = t.entwurf; });
   let entwurf = geladen.entwurf;
   document.addEventListener('keydown', (e) => { if ((e.metaKey || e.ctrlKey) && e.key === 'k' && !e.shiftKey && !e.altKey) { e.preventDefault(); alles(); } }, true);
+
+  // ---------- Einstellungen ----------
+  let einst: Einstellungen = await window.nonius.einstellungen();
+  const stelle = (e: Einstellungen) => { einst = e; ed.stelle(e); textAnsicht.classList.toggle('fokus', e.fokus); textAnsicht.classList.toggle('schreibmaschine', e.schreibmaschine); };
+  stelle(einst);
+  window.nonius.beiEinstellungen(stelle);
 
   // ---------- Verbinden ----------
   const gl = verzoegert(zeichneGliederung, 150);
@@ -521,7 +540,10 @@ export async function fenster(app: HTMLElement) {
   ed.zeige(a.texte.get(datei) ?? '', m.stellen[datei] ?? (a.texte.get(datei) ?? '').length);
   literatur();
   ansicht(m.ansicht);
+  const heuteKurz = new Date().toLocaleDateString('sv');
+  if (m.tag?.datum !== heuteKurz) a.merke({ tag: { datum: heuteKurz, start: umfang().alle } });
   zeigeUmfang();
+  stillSetzen();
   if (m.pdf) zeigePdf(true);
   if (geladen.vonHand.length) melde(`In ${geladen.vonHand.join(', ')} wurde ein gesetzter Rechenteil außerhalb von Nonius geändert. Dein Text bleibt stehen, die Rechnung läuft verborgen weiter.`, 'info', 'Verstanden');
   (window as unknown as { __nonius: unknown }).__nonius = { a, ed, tu };

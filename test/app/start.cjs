@@ -21,7 +21,10 @@ const S = process.env.NONIUS_BILDER;
 /** Öffnet ein Fenster und gibt handliche Helfer dazu */
 exports.arbeit = async (x, wahl) => {
   await x.start.waitForSelector('.kachel');
-  return exports.helfer(await exports.naechstes(x.app, () => x.start.click(`text=${wahl}`)));
+  return exports.helfer(await exports.naechstes(x.app, () => x.start.click(`text=${wahl}`).catch((e) => {
+    // Das Startfenster schließt sich mit dem Klick, manchmal vor seiner Quittung. Ob er gewirkt hat, zeigt das neue Fenster.
+    if (!/has been closed/.test(e.message)) throw e;
+  })));
 };
 exports.helfer = async (w) => {
   await w.waitForFunction(() => !!window.__nonius?.ed);

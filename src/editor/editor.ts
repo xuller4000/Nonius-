@@ -13,6 +13,7 @@ import { blockAn, inFormel } from './befehle';
 import { ausHtml, ausText, istLatex } from './einfuegen';
 import { darstellung, setzeFokus } from './darstellung';
 import { formatschutz, istText, loescheZeichen, neuerAbsatz, schalteFormat, verbinde, zeilenumbruch } from './formatieren';
+import { fokusZeile, schreibmaschine } from './fokus';
 import { neuVermessen, seitenansicht, type Seitenrufe } from './seiten';
 import { kontext, neuerStand, type Kontext } from './kontext';
 
@@ -183,7 +184,7 @@ export class Editor {
         } }, { key: 'Tab', run: acceptCompletion }, ...completionKeymap.filter((x) => x.key !== 'Enter'), { key: 'Backspace', run: zurueck }, { key: 'Delete', run: (v) => loescheZeichen(v, true) },
         { key: 'Shift-Enter', run: (v) => !blockAn(v) && zeilenumbruch(v) }, { key: 'Mod-u', run: (v) => { if (!blockAn(v)) schalteFormat(v, 'unter'); return true; } }])), formatschutz,
       keymap.of([...defaultKeymap, ...historyKeymap, ...searchKeymap]), eingabe, darstellung, EditorView.lineWrapping,
-      EditorView.contentAttributes.of({ spellcheck: 'true', lang: 'de', 'aria-label': 'Text' }), placeholder('Schreib los.'),
+      EditorView.contentAttributes.of({ lang: 'de', 'aria-label': 'Text' }), placeholder('Schreib los.'),
       EditorState.phrases.of({ Find: 'Suchen', Replace: 'Ersetzen', next: 'Weiter', previous: 'Zurück', all: 'Alle', 'match case': 'Groß/klein', 'by word': 'Ganzes Wort', regexp: 'Muster', replace: 'Ersetzen', 'replace all': 'Alle ersetzen', close: 'Schließen', 'current match': 'Treffer', 'replaced $ matches': '$ ersetzt', 'on line': 'in Zeile' }),
       EditorView.domEventHandlers({
         drop: (e, v) => { const d = dateien(e.dataTransfer); if (!d.length) return false; e.preventDefault(); const p = v.posAtCoords({ x: e.clientX, y: e.clientY }); if (p !== null) v.dispatch({ selection: { anchor: p } }); this.rufe.dateien(d, v); return true; },
@@ -210,6 +211,13 @@ export class Editor {
     ];
   }
   private erweiterungen: Extension;
+  private hilfeFach = new Compartment();
+  private hilfen: Extension = [];
+  /** Fokus und Schreibmaschine */
+  stelle(e: { fokus: boolean; schreibmaschine: boolean; rechtschreibung: boolean }) {
+    this.hilfen = [e.fokus ? fokusZeile : [], e.schreibmaschine ? schreibmaschine : [], EditorView.contentAttributes.of({ spellcheck: String(e.rechtschreibung) })];
+    if (this.hilfeFach.get(this.view.state) !== undefined) this.view.dispatch({ effects: this.hilfeFach.reconfigure(this.hilfen) });
+  }
   private seitenFach = new Compartment();
   private seitenTeil: Extension = [];
 
@@ -222,7 +230,7 @@ export class Editor {
 
   zeige(text: string, pos = 0) {
     this.sperre = true;
-    this.view.setState(EditorState.create({ doc: text, extensions: [this.erweiterungen, this.seitenFach.of(this.seitenTeil)], selection: { anchor: Math.min(pos, text.length) } }));
+    this.view.setState(EditorState.create({ doc: text, extensions: [this.erweiterungen, this.seitenFach.of(this.seitenTeil), this.hilfeFach.of(this.hilfen)], selection: { anchor: Math.min(pos, text.length) } }));
     this.sperre = false;
     this.view.dispatch({ effects: setzeFokus.of(this.view.hasFocus) });
     this.rufe.cursor(this.view);

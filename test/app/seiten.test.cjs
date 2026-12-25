@@ -35,6 +35,7 @@ test('Auf Seiten schreiben', { timeout: 60000 }, async (t) => {
   // Schreiben über die Seitengrenze hinweg ändert nur den Text, nie die Blätter
   const vorher = await w.text();
   await w.evaluate(() => { const v = window.__nonius.ed.view, p = v.posAtDOM(document.querySelector('.seitenwechsel')); v.dispatch({ selection: { anchor: p }, scrollIntoView: true }); v.focus(); });
+  assert.ok(await w.evaluate(() => [...document.querySelectorAll('.cm-cursor')].every((c) => c.offsetHeight < 40)), 'Schreibmarke an der Seitengrenze zu hoch');
   await w.t('Neu '); await w.waitForTimeout(200);
   await w.foto('seiten-mitte');
   assert.equal((await w.text()).length, vorher.length + 4);

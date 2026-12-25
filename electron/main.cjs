@@ -209,6 +209,22 @@ griff('start:info', () => ({
 griff('start:neu', (_, v) => { neu(v); });
 griff('start:oeffnen', (d) => oeffnen(d.fenster));
 griff('start:pfad', (_, p) => { if (gemerkt.zuletzt.includes(p) || istEntwurf(p)) oeffnePfad(p); });
+const EINSTELLUNGEN = { aussehen: 'system', rechtschreibung: true, fokus: false, schreibmaschine: false, stilles: true };
+const einstellungen = () => ({ ...EINSTELLUNGEN, ...gemerkt.einstellungen });
+const wendeAn = () => {
+  const e = einstellungen();
+  nativeTheme.themeSource = e.aussehen;
+  session.defaultSession.setSpellCheckerEnabled(e.rechtschreibung);
+};
+griff('einstellungen', (_, x) => {
+  if (x) {
+    const neu = Object.fromEntries(Object.entries(x).filter(([k, v]) => (k === 'aussehen' ? ['system', 'light', 'dark'].includes(v) : k in EINSTELLUNGEN && typeof v === 'boolean')));
+    merke({ einstellungen: { ...einstellungen(), ...neu } });
+    wendeAn();
+    for (const o of offen.values()) if (!o.fenster.isDestroyed()) o.fenster.webContents.send('einstellungen', einstellungen());
+  }
+  return einstellungen();
+});
 griff('akzent', () => (MAC ? `#${systemPreferences.getAccentColor().slice(0, 6)}` : undefined));
 
 griff('lade', (d) => {
@@ -304,7 +320,7 @@ function menue() {
   const p = (label, accelerator, b) => ({ label, accelerator, click: sende(b) });
   const t = { type: 'separator' };
   Menu.setApplicationMenu(Menu.buildFromTemplate([
-    ...(MAC ? [{ label: 'Nonius', submenu: [{ role: 'about', label: 'Über Nonius' }, t, { role: 'services', label: 'Dienste' }, t, { role: 'hide', label: 'Nonius ausblenden' }, { role: 'hideOthers', label: 'Andere ausblenden' }, { role: 'unhide', label: 'Alle einblenden' }, t, { role: 'quit', label: 'Nonius beenden' }] }] : []),
+    ...(MAC ? [{ label: 'Nonius', submenu: [{ role: 'about', label: 'Über Nonius' }, t, p('Einstellungen …', 'Cmd+,', 'einstellungen'), t, { role: 'services', label: 'Dienste' }, t, { role: 'hide', label: 'Nonius ausblenden' }, { role: 'hideOthers', label: 'Andere ausblenden' }, { role: 'unhide', label: 'Alle einblenden' }, t, { role: 'quit', label: 'Nonius beenden' }] }] : []),
     { label: 'Ablage', submenu: [
       { label: 'Neu', accelerator: 'CmdOrCtrl+N', click: () => neu() },
       { label: 'Öffnen …', accelerator: 'CmdOrCtrl+O', click: () => oeffnen(BrowserWindow.getFocusedWindow() ?? undefined) },
@@ -312,7 +328,7 @@ function menue() {
       { label: 'Beispiel öffnen', click: () => neu('beispiel') }, t,
       { role: 'close', label: 'Schließen' },
       p('Sichern', 'CmdOrCtrl+S', 'sichern'), p('Sichern unter …', 'CmdOrCtrl+Shift+S', 'sichern-unter'), p('Frühere Versionen …', undefined, 'verlauf'), t,
-      p('Angaben zur Arbeit …', 'CmdOrCtrl+,', 'angaben'), t,
+      p('Angaben zur Arbeit …', 'CmdOrCtrl+Alt+A', 'angaben'), ...(MAC ? [] : [p('Einstellungen …', 'CmdOrCtrl+,', 'einstellungen')]), t,
       p('Als PDF exportieren …', 'CmdOrCtrl+E', 'export-pdf'), p('Als LaTeX exportieren …', undefined, 'export-latex'), t,
       p('Drucken über Vorschau …', 'CmdOrCtrl+P', 'drucken'),
       ...(MAC ? [] : [t, { role: 'quit', label: 'Beenden' }]),
@@ -320,7 +336,7 @@ function menue() {
     { label: 'Bearbeiten', submenu: [
       p('Widerrufen', 'CmdOrCtrl+Z', 'widerrufen'), p('Wiederholen', 'CmdOrCtrl+Shift+Z', 'wiederholen'), t,
       { role: 'cut', label: 'Ausschneiden' }, { role: 'copy', label: 'Kopieren' }, { role: 'paste', label: 'Einsetzen' }, { role: 'pasteAndMatchStyle', label: 'Ohne Formatierung einsetzen' }, { role: 'selectAll', label: 'Alles auswählen' }, t,
-      p('Suchen …', 'CmdOrCtrl+F', 'suchen'),
+      p('Suchen …', 'CmdOrCtrl+F', 'suchen'), p('In der ganzen Arbeit ersetzen …', 'CmdOrCtrl+Shift+F', 'ersetzen'),
     ] },
     { label: 'Einfügen', submenu: [
       p('Rechnung', 'CmdOrCtrl+R', 'rechnung'), p('Formel', 'CmdOrCtrl+Alt+F', 'formel'), p('Berechneter Wert', 'CmdOrCtrl+Shift+W', 'wert'), t,
@@ -338,7 +354,7 @@ function menue() {
     { label: 'Darstellung', submenu: [
       p('Seitenleiste', 'CmdOrCtrl+Alt+S', 'seitenleiste'), p('Formatleiste', undefined, 'formatleiste'), p('Seiten oder fortlaufend', 'CmdOrCtrl+Alt+L', 'seiten'), p('PDF daneben', 'CmdOrCtrl+Alt+P', 'pdf'), p('PDF aktualisieren', 'CmdOrCtrl+Return', 'setzen'), t,
       p('Text', 'CmdOrCtrl+1', 'ansicht-text'), p('Literatur', 'CmdOrCtrl+2', 'ansicht-literatur'), p('3D-Modelle', 'CmdOrCtrl+3', 'ansicht-modelle'), p('Prüfen', 'CmdOrCtrl+4', 'ansicht-pruefen'), p('Inhaltsverzeichnis', 'CmdOrCtrl+5', 'ansicht-verzeichnis'), t,
-      p('Text größer', 'CmdOrCtrl+Plus', 'groesser'), p('Text kleiner', 'CmdOrCtrl+-', 'kleiner'), t, { role: 'togglefullscreen', label: 'Vollbild' },
+      p('Text größer', 'CmdOrCtrl+Plus', 'groesser'), p('Text kleiner', 'CmdOrCtrl+-', 'kleiner'), p('Normale Größe', 'CmdOrCtrl+0', 'normal'), t, p('Fokus', undefined, 'fokus'), p('Schreibmaschine', undefined, 'schreibmaschine'), t, { role: 'togglefullscreen', label: 'Vollbild' },
       ...(app.isPackaged ? [] : [{ role: 'toggleDevTools' }]),
     ] },
     { role: 'windowMenu', label: 'Fenster' },
@@ -371,6 +387,7 @@ app.whenReady().then(() => {
   const darf = new Set(['local-fonts', 'clipboard-sanitized-write', 'clipboard-read', 'fullscreen']);
   session.defaultSession.setPermissionRequestHandler((_, was, ja) => ja(darf.has(was)));
   session.defaultSession.setPermissionCheckHandler((_, was) => darf.has(was));
+  wendeAn();
   menue();
   const wieder = wartend.length ? wartend : gemerkt.sitzung.filter((p) => fs.existsSync(p) && istArbeit(p));
   if (wieder.length) wieder.forEach((p) => fenster(p)); else fenster(undefined, 'start');

@@ -15,7 +15,7 @@ export interface Ansicht3d { bild: string; kamera: number[]; hoch: number[]; zoo
 export interface Modell {
   name: string; datei: string; messwerte: Record<string, number>; genau: number; geschlossen: boolean; dichte?: number; ansichten: Ansicht3d[];
 }
-export interface Gemerkt { kapitel?: string; ansicht: 'text' | 'verzeichnis' | 'literatur' | 'modelle' | 'pruefen'; pdf: boolean; seitenleiste: boolean; formatleiste: boolean; seiten: boolean; schrift: number; satz?: { toc: string; marken: Record<string, string> }; pdfBreite: number; stellen: Record<string, number> }
+export interface Gemerkt { kapitel?: string; ansicht: 'text' | 'verzeichnis' | 'literatur' | 'modelle' | 'pruefen'; pdf: boolean; seitenleiste: boolean; formatleiste: boolean; seiten: boolean; schrift: number; ziel?: number; tag?: { datum: string; start: number }; satz?: { toc: string; marken: Record<string, string> }; pdfBreite: number; stellen: Record<string, number> }
 export interface Kopf {
   version: 1; angaben: Angaben; gestaltung: Gestaltung; kapitel: KapitelEintrag[]; quellen: Record<string, { pdf?: string; versatz?: number }>; modelle: Modell[]; gemerkt: Gemerkt;
 }

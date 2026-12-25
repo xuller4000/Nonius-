@@ -311,10 +311,16 @@ function baue(state: EditorState): { deko: DecorationSet; atom: DecorationSet } 
     if (listen.length) {
       const abstand = listen.findLast((x) => x.art === 'spacing');
       const klassen = [echte.length ? `li li${Math.min(3, echte.length)}` : '', ...listen.map((x) => ({ quote: 'zitatblock', center: 'mitte', flushright: 'rechtsbuendig', flushleft: 'linksbuendig' })[x.art] ?? '')].filter(Boolean).join(' ');
-      deko.push(Decoration.line({ class: klassen, ...(abstand ? { attributes: { style: `line-height:${(abstand.wert * 1.25).toFixed(2)}` } } : {}) }).range(l.from));
+      deko.push(Decoration.line({ class: klassen, ...(abstand ? { attributes: { style: `line-height:${(abstand.wert * 1.22).toFixed(2)}` } } : {}) }).range(l.from));
     }
     // Leerzeile zwischen zwei Absätzen: nur der Abstand, keine ganze Zeile
-    if (!l.text.trim() && i > 1 && i < state.doc.lines && state.doc.line(i - 1).text.trim() && state.doc.line(i + 1).text.trim()) deko.push(Decoration.line({ class: 'zwischen' }).range(l.from));
+    if (!l.text.trim() && i > 1 && i < state.doc.lines && state.doc.line(i - 1).text.trim() && state.doc.line(i + 1).text.trim()) deko.push(Decoration.line({ class: main.empty && main.head === l.from ? 'zwischen hier' : 'zwischen' }).range(l.from));
+    // Absätze, die nicht auf eine Überschrift folgen. Bei Einzug statt Abstand rückt ihre erste Zeile ein.
+    if (l.text.trim() && !u && !listen.length && !/^\s*\\(begin|end|clearpage|newpage|label|vspace|noindent)\b/.test(l.text)) {
+      let j = i - 1;
+      while (j > 0 && (!state.doc.line(j).text.trim() || /^\\label\{[^}]*\}\s*$/.test(state.doc.line(j).text))) j--;
+      if (j > 0 && !/^\\(chapter|addchap|section|subsection|subsubsection)\b/.test(state.doc.line(j).text)) deko.push(Decoration.line({ class: 'fliess' }).range(l.from));
+    }
     m = /^(\s*\\item)(\s?)/.exec(l.text);
     if (m && echte.length) {
       const li = echte[echte.length - 1];

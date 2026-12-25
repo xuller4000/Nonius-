@@ -15,7 +15,8 @@ test('Quelle aus PDF mit Belegstelle', { timeout: 60000 }, async (t) => {
   await w.waitForSelector('dialog'); await w.foto('quelle-neu');
   await w.fill('dialog label:has-text("Titel") input', 'Tragfähigkeitsberechnung von Wellen');
   await w.click('dialog .haupt');
-  await w.waitForSelector('.pdf-blatt .textLayer span');
+  // Die Textebene füllt sich Stück für Stück, deshalb auf die gesuchte Stelle warten
+  await w.waitForSelector('.pdf-blatt .textLayer span:has-text("Kerbwirkungszahl")');
   // Text im PDF markieren und zitieren
   await w.evaluate(() => { const s = [...document.querySelectorAll('.textLayer span')].find((e) => /Kerbwirkungszahl/.test(e.textContent)); const r = document.createRange(); r.selectNodeContents(s); getSelection().removeAllRanges(); getSelection().addRange(r); s.dispatchEvent(new MouseEvent('mouseup', { bubbles: true })); });
   await w.foto('beleg');

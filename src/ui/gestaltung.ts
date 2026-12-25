@@ -106,7 +106,7 @@ export function gestaltungsblatt(a: Arbeit, reiter: 'text' | 'ueber' | 'seite' |
 export function gestalteEditor(e: HTMLElement, g: Gestaltung) {
   const s = (n: string, w: string) => e.style.setProperty(n, w);
   s('--text-schrift', familie(g.schrift)); s('--ueber-schrift', familie(g.schriftUeber || g.schrift));
-  s('--text-zeile', String(Math.max(1.3, g.zeile * 1.22).toFixed(2))); s('--text-aus', g.blocksatz ? 'justify' : 'left'); s('--silben', g.silben ? 'auto' : 'manual');
+  s('--text-zeile', String(Math.max(1.3, g.zeile * 1.22).toFixed(2))); s('--text-aus', g.blocksatz ? 'justify' : 'left'); e.classList.toggle('einzug', g.absatz === 'einzug'); s('--absatz', g.absatz === 'einzug' ? '0px' : 'calc(var(--text-zeile) * .5em)'); s('--silben', g.silben ? 'auto' : 'manual');
   g.ueber.forEach((u, i) => { s(`--u${i}-groesse`, `${(u.groesse / g.groesse).toFixed(3)}em`); s(`--u${i}-farbe`, u.farbe === '000000' ? 'inherit' : `#${u.farbe}`); s(`--u${i}-dicke`, u.fett ? '700' : '400'); s(`--u${i}-stil`, u.kursiv ? 'italic' : 'normal'); });
 }
 
