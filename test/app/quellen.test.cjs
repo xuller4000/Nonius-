@@ -17,6 +17,8 @@ test('Quelle aus PDF mit Belegstelle', { timeout: 60000 }, async (t) => {
   await w.click('dialog .haupt');
   // Die Textebene füllt sich Stück für Stück, deshalb auf die gesuchte Stelle warten
   await w.waitForSelector('.pdf-blatt .textLayer span:has-text("Kerbwirkungszahl")');
+  // Hinter einem offenen Dialog lässt sich nichts markieren, auch nicht während er sich schließt
+  await w.waitForSelector('dialog', { state: 'detached' });
   // Text im PDF markieren und zitieren
   await w.evaluate(() => { const s = [...document.querySelectorAll('.textLayer span')].find((e) => /Kerbwirkungszahl/.test(e.textContent)); const r = document.createRange(); r.selectNodeContents(s); getSelection().removeAllRanges(); getSelection().addRange(r); s.dispatchEvent(new MouseEvent('mouseup', { bubbles: true })); });
   await w.foto('beleg');

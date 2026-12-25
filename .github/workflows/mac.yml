@@ -21,7 +21,7 @@ jobs:
         with: { node-version: 24, cache: npm }
       - run: npm ci
       - run: npm run build
-      - run: npx vitest run test/rechnen.test.ts test/modell.test.ts test/literatur.test.ts test/zeichen.test.ts
+      - run: npx vitest run test/rechnen.test.ts test/modell.test.ts test/literatur.test.ts test/zeichen.test.ts test/angaben.test.ts
       - name: LaTeX mitgeben
         run: ./paket/tex.sh
       - name: Paket
