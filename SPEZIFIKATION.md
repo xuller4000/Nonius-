@@ -1,203 +1,66 @@
-# Blatt: Spezifikation, Entwurf 1
+# Nonius: Aufbau
 
-Arbeitstitel. Ein Schreibprogramm für den Mac, in dem Text, Rechnung und Literatur in einem Dokument leben. Heraus kommt gewöhnliches LaTeX.
+Stand der Fassung 1.1. Wer etwas ändert, ändert es auch hier.
 
-## 1. Festgelegt
+## Grundsätze
 
-| Punkt | Entscheidung | Herkunft |
+LaTeX ist die Wahrheit. Alles, was im Fenster zu sehen ist, steht als lesbares LaTeX in Dateien, die auch ohne Nonius funktionieren. Der Editor zeigt dieselben Zeichen nur ruhiger an. Rechnungen stehen als Kommentar im Kapitel, darunter ihr gesetztes Ergebnis.
+
+Nichts geht verloren. Jede Änderung wird nach kurzer Pause gesichert, erst in eine Datei daneben und dann getauscht. `.verlauf/` hält ältere Fassungen.
+
+## Dokument
+
+`Name.nonius` ist ein Ordner, den der Finder als eine Datei zeigt.
+
+| Datei | Inhalt | geschrieben von |
 |---|---|---|
-| Gerät | Mac | von dir |
-| Schreibweise | ruhiger Text, LaTeX darunter | von dir |
-| Rechnen | eigener Rechenkern nach Art von Mathcad, kein Mathcad nötig | von dir |
-| Übernahme in den Text | Ergebniswerte, Formeln, Rechengang | von dir |
-| Layout | keine Vorgabe, eigener Entwurf | von dir |
-| Literatur | eigenes Konzept, siehe Abschnitt 5 | mein Vorschlag |
-| Kosten | keine, nur freie Bausteine | „für mich frei“, so verstanden |
-| Sprache | Deutsch, Dezimalkomma | Annahme |
+| `nonius.json` | Angaben, Kapitelfolge, Gestaltung, Modelle, gemerkte Ansicht | Nonius |
+| `arbeit.tex` | Hauptdatei, eigene Zeilen darin bleiben erhalten | beide |
+| `layout.tex` | Pakete und Befehle, nur einmal angelegt | Mensch |
+| `gestaltung.tex` | Ergebnis des Fensters „Gestaltung“ | Nonius |
+| `werte.tex`, `formelzeichen.tex` | Werte für `\wert{…}`, Verzeichnis | Nonius |
+| `kapitel/*.tex` | der Text | beide |
+| `literatur.bib`, `belege.json` | Quellen und markierte Stellen | Nonius |
+| `quellen/`, `bilder/`, `modelle/`, `daten/` | Anhänge | Nonius |
 
-## 2. Drei Regeln, an denen sich alles misst
+## Editor
 
-**Die Arbeit gehört dir, nicht dem Programm.** Gespeichert wird ein Ordner mit `.tex`, `.bib` und Bildern. Fällt Blatt zwei Tage vor der Abgabe aus, lädst du den Ordner in Overleaf und schreibst dort weiter.
+Ein Absatz ist eine Zeile. Zeichenformate sind ein Modell (`src/editor/zeichen.ts`): Eine Zeile wird in Zeichen mit ihrem Stil zerlegt, geändert und wieder als geklammertes LaTeX geschrieben. So kann keine halbe Klammer entstehen, auch nicht beim Löschen über Formatgrenzen. Reihenfolge von außen nach innen: Schrift, Größe, Farbe, fett, kursiv, Kapitälchen, fest, Marker, unterstrichen, durchgestrichen, hoch, tief.
 
-**Keine Zahl wird abgetippt.** Jeder berechnete Wert im Text zeigt auf die Rechnung, aus der er stammt. Änderst du den Durchmesser, ändern sich Kapitel 3, die Tabelle in Kapitel 5 und die Zusammenfassung mit.
+Eigene Befehle in `layout.tex`: `\groesse{pt}{…}`, `\schrift{Name}{…}`, `\markiert{RRGGBB}{…}`. Fehlt eine Schrift auf einem Rechner, nimmt LaTeX einen freien Ersatz (Arial wird TeX Gyre Heros, Calibri wird Carlito).
 
-**Was nicht beim Schreiben hilft, ist nicht da.** Ein Fenster, eine Textspalte, keine Werkzeugleiste, kein Einstellungsdialog.
+### Seiten
 
-## 3. Oberfläche
+`src/editor/seiten.ts` legt den Text auf Blätter. Gemessen wird das gezeichnete Kapitel ohne Seitenwechsel, danach setzt der Editor an jede volle Seite einen Wechsel aus Fuß, Lücke und Kopf. Absätze werden zwischen zwei Zeilen geteilt, nie bleibt eine Zeile allein, Überschriften ziehen mit. Ränder, Schriftgröße und Zeilenabstand sind dieselben wie im PDF. Den genauen Umbruch bestimmt LaTeX, der Bildschirm liegt meist ein bis zwei Zeilen daneben. Seitenzahlen und Seitenverweise kommen aus dem letzten PDF, das Nonius dafür im Hintergrund setzt.
 
-```
-┌──────────────────────────────────────────────────────────┐
-│                                                          │
-│        3.2  Festigkeitsnachweis                          │
-│                                                          │
-│        Die Vergleichsspannung am Übergang beträgt        │
-│        193 MPa und liegt unter der Streckgrenze          │
-│        von 355 MPa [4, S. 12].                           │
-│                                                          │
-│      │ F  := 12 kN              Zugkraft                 │
-│      │ d  := 16 mm              Durchmesser              │
-│      │ A  := π·d²/4             = 201 mm²                │
-│      │ σ  := F/A                = 59,7 MPa               │
-│                                                          │
-│                                              2 314 Wörter│
-└──────────────────────────────────────────────────────────┘
-```
+## Kopf, Fuß, Quellen, Verweise
 
-LaTeX-Befehle sind ausgeblendet und erscheinen nur in der Zeile, in der der Cursor steht. Der graue Strich links kennzeichnet eine Rechnung.
+Felder der Kopf- und Fußzeile sind Text mit Bausteinen in geschweiften Klammern (`{Seite}`, `{Kapitel}` …, Liste in `BAUSTEINE`). Alles, was für die ganze Arbeit gilt, steht in `gestaltung.tex` oder in den markierten Blöcken von `arbeit.tex`. Im Text bleibt es bei gewöhnlichen Befehlen: `\cite`, `\textcite`, `\autoref`, `\pageref`. Die Zitierweise ändert deshalb kein Zeichen im Kapitel. `\notiz{…}` erscheint nur auf Wunsch am Rand des PDFs.
 
-| Taste | Wirkung |
-|---|---|
-| `⌘K` | Alles andere: Bild, Tabelle, Sprung zu Kapitel, Export |
-| `⌘P` | PDF daneben ein- und ausblenden, springt zur aktuellen Stelle |
-| `⌘R` | Rechnung einfügen |
-| `@` | Quelle zitieren |
-| `#` | Auf Bild, Tabelle, Gleichung oder Kapitel verweisen |
-| `=` nach Leerzeichen | berechneten Wert in den Satz setzen |
-
-Gespeichert wird automatisch. Dazu legt Blatt bei jeder PDF-Erzeugung und mindestens einmal täglich einen Stand in `.verlauf/` ab, den du über `⌘K` zurückholen kannst.
-
-## 4. Rechnen
-
-### 4.1 Bedienung
-
-Eine Zeile, eine Aussage. Gerechnet wird während des Tippens, von oben nach unten durch das ganze Dokument, wie in Mathcad.
+## Rechnen
 
 ```
-F     := 12 kN              "Zugkraft"
-d     := 16 mm              "Durchmesser"
-T     := 85 N·m             "Torsionsmoment"
-R_e   := 355 MPa            "Streckgrenze"   @din10025 S. 12
-A     := π·d^2/4            = mm^2
-W_p   := π·d^3/16           = mm^3
-σ     := F/A                = MPa
-τ     := T/W_p              = MPa
-σ_v   := sqrt(σ^2 + 3·τ^2)  = MPa
-S     := R_e/σ_v
-S >= 1,5
-```
-
-`sigma` wird beim Tippen zu σ. Hinter `=` steht die gewünschte Einheit. Die letzte Zeile ist ein Nachweis: S beträgt hier 1,84 und die Zeile wird als erfüllt gesetzt. Kippt sie nach einer Änderung, meldet Blatt das sofort und noch einmal vor dem Export.
-
-### 4.2 Darstellung im PDF
-
-Pro Zeile umschaltbar mit `⌥↑` und `⌥↓`:
-
-| Stufe | Beispiel |
-|---|---|
-| verborgen | wird gerechnet, erscheint nicht |
-| Ergebnis | σ = 59,7 MPa |
-| Formel | σ = F/A = 59,7 MPa |
-| Rechengang | σ = F/A = 12 kN / 201 mm² = 59,7 MPa |
-
-Gerechnet wird immer mit voller Genauigkeit. Gerundet wird erst bei der Anzeige, Standard sind drei signifikante Stellen.
-
-### 4.3 Umfang
-
-| Version 1 | Version 2 | Nicht geplant |
-|---|---|---|
-| Größen mit Einheiten, Einheitenprüfung | Vektoren und Matrizen | symbolisches Umformen und Ableiten |
-| eigene Funktionen, Fallunterscheidung | Gleichungen numerisch lösen | Mathcad-Dateien einlesen |
-| Wurzel, Winkelfunktionen, Logarithmus | Integrale und Summen | FEM |
-| Tabellen mit Interpolation, z. B. Kerbfaktoren | Diagramme aus Funktionen und CSV | |
-
-Fehler stehen in Klartext an der Zeile, etwa: „F ist eine Kraft, A eine Länge. Das ergibt N/m, verlangt ist MPa.“
-
-Aus den Beschreibungen in Anführungszeichen entsteht das Formelzeichenverzeichnis von selbst.
-
-### 4.4 Ablage in LaTeX
-
-Die Rechnung steht als Kommentar in der `.tex`-Datei, das gesetzte Ergebnis direkt darunter. Overleaf sieht nur Letzteres.
-
-```latex
-%<rechnung 8f3a>
-% σ := F/A = MPa | rechengang
-%<satz>
-\begin{align}
-  \sigma = \frac{F}{A} = \frac{\qty{12}{\kN}}{\qty{201}{\mm\squared}} = \qty{59.7}{\MPa}
-\end{align}
+%<rechnung>
+F := 12 kN "Zugkraft"
+σ := F/A = MPa
+σ <= 235 MPa
 %</rechnung>
 ```
 
-Im Satz steht `\wert{sigma_v}`, die Zahl dazu in der erzeugten Datei `werte.tex`. `8f3a` ist eine Prüfsumme: Wurde der gesetzte Teil von Hand geändert, überschreibt Blatt ihn nicht, sondern fragt.
+`:=` legt fest, `=` am Ende wählt die Einheit, Text in Anführungszeichen beschreibt. `| verborgen` blendet eine Zeile im PDF aus. Der Kern (`src/rechnen`) rechnet mit SI-Dimensionen, das Dokument läuft von oben nach unten durch.
 
-## 5. Literatur
+## Satz
 
-Übliche Programme verwalten Quellen. Beim Schreiben fehlt dir aber etwas anderes, nämlich die Stelle in der Quelle, die deine Aussage trägt. Darum ist hier die **Belegstelle** der Kern.
+`electron/satz.cjs` kopiert die Arbeit in einen Arbeitsordner und ruft das mitgelieferte Tectonic, ersatzweise ein vorhandenes XeLaTeX mit BibTeX. Zuerst ohne Netz aus dem mitgelieferten Speicher; nur wenn dort etwas fehlt, darf Tectonic nachladen. SyncTeX verbindet PDF und Text in beide Richtungen.
 
-**Hineinziehen.** Du ziehst ein PDF ins Fenster oder fügst DOI, ISBN oder Link ein. Blatt holt Autor, Titel und Jahr, benennt die Datei und legt sie in `quellen/` ab. Normen und Richtlinien (DIN, VDI, FKM) bekommen einen eigenen Typ mit Nummer und Ausgabedatum, da sie meist keine DOI haben. Findet Blatt nichts, bleibt das Feld leer. Geraten wird nie.
+## STEP
 
-**Zitieren mit Beleg.** `@` durchsucht Titel, Autoren und den Volltext deiner PDFs. Tippst du `@kerbwirkungszahl`, siehst du die Fundstellen mit Seite. Auswählen setzt `\cite[S.~112]{...}` und merkt sich die Textstelle.
+OpenCASCADE als WebAssembly zerlegt die Datei in Flächen und Dreiecke, three.js zeigt sie. Ebenen, Zylinder und Kreise erkennt `src/modell/messen.ts` aus dem Netz. Volumen und Masse gibt es nur bei geschlossenen Körpern.
 
-**Zurückspringen.** Klick auf ein Zitat öffnet das PDF auf genau dieser Seite, Stelle markiert. Fragt der Betreuer nach, woher ein Wert kommt, dauert die Antwort einen Klick.
+## Sicherheit
 
-**Auch Zahlen haben Quellen.** `R_e := 355 MPa @din10025 S. 12` verknüpft den Kennwert mit seiner Herkunft. Von der Sicherheit im Fazit führt der Weg über die Rechnung bis in die Norm.
+Die Oberfläche läuft ohne Node und ohne freien Netzzugang, sie spricht nur über `electron/preload.cjs` mit dem Hauptprozess. Dieser schreibt nie außerhalb des Dokuments. Ins Netz gehen die Abfrage zu einer DOI oder ISBN und das Nachladen fehlender LaTeX-Pakete.
 
-**Prüfung vor der Abgabe** (`⌘K`, „Prüfen“):
+## Paket
 
-- Zitate ohne Seitenangabe
-- unvollständige Einträge, Normen ohne Ausgabedatum, Webseiten ohne Abrufdatum
-- Quellen, die nirgends zitiert sind
-- Eingangswerte in Rechnungen ohne Quelle oder Vermerk „Annahme“
-- nicht erfüllte Nachweise, Bilder ohne Verweis im Text
-
-Gespeichert wird in `literatur.bib`, die Belegstellen liegen daneben in `belege.json`. PDFs verlassen den Rechner nicht. Ins Netz geht nur die Abfrage zu DOI oder ISBN. Zitierstil ist zunächst numerisch, umschaltbar auf Autor-Jahr.
-
-## 6. Layout
-
-KOMA-Script `scrreprt`, A4, 11 pt, Zeilenabstand etwa 1,2. Titelblatt, Kurzfassung, Verzeichnisse, Text, Anhang, eidesstattliche Erklärung; Sperrvermerk zuschaltbar. Alles steht in `layout.tex`. Kommt doch noch eine Vorgabe vom Betreuer, wird nur diese Datei getauscht.
-
-## 7. Technik
-
-| Teil | Wahl | Grund |
-|---|---|---|
-| Hülle | Tauri 2 | kleines Mac-Programm, nutzt die vorhandene Web-Ansicht von macOS |
-| Editor | CodeMirror 6 | die Textdatei selbst ist das Dokument, beim Speichern geht nichts verloren |
-| Formeln am Bildschirm | KaTeX | schnell, läuft offline |
-| Rechenkern | eigenes TypeScript-Modul ohne Oberfläche | einzeln testbar, Rechengang braucht Zugriff auf den Formelbaum |
-| PDF-Satz | Tectonic mit fest eingefrorenem Paketstand | keine TeX-Installation nötig |
-| Literatursatz | biblatex, passendes `tectonic-biber` beigelegt | läuft unverändert in Overleaf |
-| Metadaten | doi.org und Crossref, für ISBN voraussichtlich die Deutsche Nationalbibliothek | Crossref braucht keine Anmeldung |
-
-### Ordner einer Arbeit
-
-```
-bachelorarbeit/
-├─ arbeit.tex        Hauptdatei
-├─ layout.tex
-├─ werte.tex         erzeugt
-├─ literatur.bib
-├─ belege.json
-├─ kapitel/
-├─ bilder/
-├─ quellen/          PDFs
-└─ .verlauf/
-```
-
-## 8. Risiken
-
-| Risiko | Umgang |
-|---|---|
-| Versionen von biblatex und biber passen oft nicht zusammen, bei Tectonic bekannt | beide Versionen einfrieren, erster technischer Versuch vor allem anderen |
-| Ohne kostenpflichtiges Apple-Konto blockiert macOS geladene Programme | auf deinem Mac bauen oder die Sperre einmalig aufheben |
-| Entwicklung läuft unter Linux, die Mac-Ansicht verhält sich leicht anders | früh eine Testversion auf deinem Mac starten |
-| ISBN-Abfrage noch nicht geprüft | Eintrag geht immer auch von Hand |
-| Ein Rechenfehler im eigenen Kern landet in der Arbeit | Tests gegen Handrechnungen und eine zweite Bibliothek; wichtige Nachweise einmal selbst gegenrechnen |
-
-## 9. Reihenfolge
-
-| Schritt | Ergebnis | Fertig, wenn |
-|---|---|---|
-| 0 | Versuch: PDF-Satz mit Literaturverzeichnis auf deinem Mac | ein Dokument mit Zitat und Formel wird ohne TeX-Installation gesetzt |
-| 1 | Rechenkern | das Beispiel aus 4.1 liefert S = 1,84 und jede falsche Einheit wird abgefangen |
-| 2 | Editor mit Rechnung, Dateiformat, PDF und Layout | ein Probekapitel lässt sich schreiben und läuft unverändert in Overleaf |
-| 3 | Literatur mit Belegstellen | PDF hineinziehen, zitieren, zurückspringen klappt ohne Handarbeit |
-| 4 | Prüfung vor der Abgabe, Verlauf | absichtlich eingebaute Fehler werden alle gefunden |
-| 5 | Rechnen Version 2 | nach Bedarf deiner Arbeit |
-
-Ab Schritt 2 kannst du damit schreiben.
-
-## 10. Offen
-
-1. Wann ist Abgabe? Bei wenig Zeit entfällt Schritt 5 und ein Teil von Schritt 3.
-2. Welche Rechnungen kommen vor? Braucht dein Thema Matrizen, Diagramme oder Gleichungslöser, rutschen diese nach vorn.
-3. Welcher Mac und welche macOS-Version?
+`.github/workflows/mac.yml` baut bei jedem Pull Request auf einem Mac mit Apple-Chip: Tectonic holen, Speicher füllen, Gegenprobe ohne Netz, App packen, `.dmg` öffnen und die App daraus mit den Tests in `test/app` bedienen. Auf `main` landet die `.dmg` als Release.

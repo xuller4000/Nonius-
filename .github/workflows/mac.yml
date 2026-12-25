@@ -1,0 +1,68 @@
+name: Mac
+on:
+  push:
+    branches: [main]
+  pull_request:
+concurrency:
+  group: mac-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  bauen:
+    name: Prüfen und .dmg bauen
+    runs-on: macos-15
+    timeout-minutes: 45
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: npm run build
+      - run: npx vitest run test/rechnen.test.ts test/modell.test.ts test/literatur.test.ts test/zeichen.test.ts test/angaben.test.ts
+      - name: LaTeX mitgeben
+        run: ./paket/tex.sh
+      - name: Paket
+        # Sonst bleibt die App bei Pull Requests unsigniert und macOS nennt sie beschädigt.
+        # Es gibt hier kein Zertifikat zu schützen, signiert wird nur „ad hoc“.
+        env: { CSC_FOR_PULL_REQUEST: 'true' }
+        run: npx electron-builder --mac --arm64 --publish never
+      - name: Signatur und Dokumenttyp prüfen
+        run: |
+          codesign --verify --deep --strict --verbose=2 release/mac-arm64/Nonius.app
+          plutil -p release/mac-arm64/Nonius.app/Contents/Info.plist | grep -A3 -i 'nonius'
+          ls -lh release/*.dmg
+      - name: Fertige App aus der .dmg bedienen
+        timeout-minutes: 12
+        run: |
+          npm install --no-save --no-audit --no-fund playwright-core@1.63.0
+          mkdir -p bilder probe
+          hdiutil attach release/Nonius-*.dmg -nobrowse -mountpoint /tmp/nonius-dmg
+          cp -R /tmp/nonius-dmg/Nonius.app probe/
+          hdiutil detach /tmp/nonius-dmg
+          NONIUS_APP="$PWD/probe/Nonius.app/Contents/MacOS/Nonius" NONIUS_OHNE_NETZ=1 NONIUS_BILDER="$PWD/bilder" node --test --test-concurrency=1 test/app/*.test.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: Bilder, path: bilder, if-no-files-found: ignore }
+      - uses: actions/upload-artifact@v4
+        with: { name: Nonius-dmg, path: release/*.dmg, compression-level: 0 }
+  veroeffentlichen:
+    name: Als Release ablegen
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    needs: bauen
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: Nonius-dmg, path: dmg }
+      - name: Release der Fassung aus package.json anlegen oder erneuern
+        run: |
+          V="v$(node -p "require('./package.json').version")"
+          if gh release view "$V" >/dev/null 2>&1; then gh release upload "$V" dmg/*.dmg --clobber
+          else gh release create "$V" dmg/*.dmg --target "$GITHUB_SHA" --title "Nonius ${V#v}" --notes "Nonius-*.dmg laden, öffnen und Nonius in den Ordner Programme ziehen. Beim ersten Start fragt macOS nach: siehe README."; fi
