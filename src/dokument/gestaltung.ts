@@ -16,7 +16,7 @@ export const GRUND: Gestaltung = {
 export const VORLAGEN: { name: string; g: Partial<Gestaltung> }[] = [
   { name: 'Klassisch', g: {} },
   { name: 'Sachlich', g: { schrift: 'Arial', groesse: 11, zeile: 1.5, ueber: [u(16), u(13), u(11)], seitenzahl: 'unten-mitte' } },
-  { name: 'Modern', g: { schrift: 'Palatino', schriftUeber: 'Helvetica Neue', groesse: 11, zeile: 1.3, ueber: [u(22, '1F4E79'), u(14, '1F4E79'), u(12, '1F4E79')], kopfLinie: false } },
+  { name: 'Modern', g: { schrift: 'Palatino', schriftUeber: 'Helvetica Neue', groesse: 11, zeile: 1.25, ueber: [u(22, '1F4E79'), u(14, '1F4E79'), u(12, '1F4E79')], kopfLinie: false } },
   { name: 'Traditionell', g: { schrift: 'Times New Roman', groesse: 12, zeile: 1.5, absatz: 'einzug', ueber: [u(18), u(14), u(12, '000000', false, true)], seitenzahl: 'oben-aussen' } },
 ];
 

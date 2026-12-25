@@ -113,8 +113,13 @@ async function setze(quelle, bau, ressourcen, datenOrdner, laeuft) {
     // Mitgelieferten Paketspeicher einmal kopieren, damit der erste Satz ohne Netz geht
     const speicher = path.join(datenOrdner, 'tex-pakete');
     const mit = path.join(ressourcen, 'tex', 'pakete');
-    if (!fs.existsSync(speicher) && fs.existsSync(mit)) fs.cpSync(mit, speicher, { recursive: true });
-    const r = await starte(w.pfad, ['-X', 'compile', 'arbeit.tex', '--synctex', '--keep-logs', '--keep-intermediates'], bau, { TECTONIC_CACHE_DIR: speicher }, laeuft);
+    const stand = (o) => { try { return fs.readFileSync(path.join(o, 'stand.txt'), 'utf8'); } catch { return ''; } };
+    fs.mkdirSync(speicher, { recursive: true });
+    if (fs.existsSync(mit) && stand(mit) !== stand(speicher)) fs.cpSync(mit, speicher, { recursive: true });
+    const x = (...mehr) => starte(w.pfad, ['-X', 'compile', 'arbeit.tex', '--synctex', '--keep-logs', '--keep-intermediates', ...mehr], bau, { TECTONIC_CACHE_DIR: speicher }, laeuft);
+    // Erst ohne Netz. Nur wenn ein Paket oder eine Schrift fehlt, lädt Tectonic nach.
+    let r = await x('--only-cached');
+    if (r.code !== 0 && !process.env.NONIUS_OHNE_NETZ && /not found|not loadable|(could not|cannot|can't|unable to) (open|find|load|get|read)|only.cached/i.test(r.aus)) r = await x();
     log = r.aus; code = r.code;
   } else {
     const x = () => starte(w.pfad, ['-interaction=nonstopmode', '-file-line-error', '-halt-on-error', '-synctex=1', 'arbeit.tex'], bau, {}, laeuft);

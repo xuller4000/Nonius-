@@ -10,29 +10,124 @@
     "dev": "vite build && electron .",
     "build": "tsc --noEmit && vite build",
     "test": "vitest run",
-    "e2e": "vite build && playwright test --trace off",
+    "e2e": "vite build && node --test test/app/*.test.cjs",
     "mac": "npm run build && electron-builder --mac --arm64 --publish never"
   },
   "devDependencies": {
-    "@types/katex": "^0.16.8",
-    "@types/node": "^26.6.12",
-    "@types/three": "^0.188.0",
-    "electron": "^45.8.2",
-    "electron-builder": "^26.18.0",
-    "typescript": "^7.1.2",
-    "vite": "^8.4.6",
-    "vitest": "^5.1.2"
-  },
-  "dependencies": {
     "@codemirror/autocomplete": "^6.20.4",
     "@codemirror/commands": "^6.11.2",
     "@codemirror/language": "^6.13.1",
     "@codemirror/search": "^6.7.3",
     "@codemirror/state": "^6.7.6",
     "@codemirror/view": "^6.44.5",
+    "@types/katex": "^0.16.8",
+    "@types/node": "^26.6.12",
+    "@types/three": "^0.188.0",
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
     "katex": "^0.19.2",
     "occt-import-js": "^0.0.23",
     "pdfjs-dist": "^6.5.438",
-    "three": "^0.188.0"
+    "three": "^0.188.0",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2"
+  },
+  "author": "Nonius",
+  "build": {
+    "appId": "de.nonius.app",
+    "productName": "Nonius",
+    "copyright": "Nonius",
+    "electronLanguages": [
+      "de",
+      "en"
+    ],
+    "directories": {
+      "output": "release",
+      "buildResources": "paket"
+    },
+    "files": [
+      "dist/**",
+      "electron/**",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "vendor/tex",
+        "to": "tex"
+      },
+      {
+        "from": "paket/arbeit.icns",
+        "to": "arbeit.icns"
+      }
+    ],
+    "artifactName": "${productName}-${version}.${ext}",
+    "mac": {
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "arm64"
+          ]
+        }
+      ],
+      "category": "public.app-category.productivity",
+      "icon": "paket/icon.icns",
+      "identity": "-",
+      "hardenedRuntime": false,
+      "darkModeSupport": true,
+      "extendInfo": {
+        "CFBundleDocumentTypes": [
+          {
+            "CFBundleTypeName": "Nonius-Arbeit",
+            "CFBundleTypeRole": "Editor",
+            "LSHandlerRank": "Owner",
+            "LSTypeIsPackage": true,
+            "LSItemContentTypes": [
+              "de.nonius.arbeit"
+            ],
+            "CFBundleTypeIconFile": "arbeit.icns"
+          }
+        ],
+        "UTExportedTypeDeclarations": [
+          {
+            "UTTypeIdentifier": "de.nonius.arbeit",
+            "UTTypeDescription": "Nonius-Arbeit",
+            "UTTypeConformsTo": [
+              "com.apple.package",
+              "public.composite-content"
+            ],
+            "UTTypeIconFile": "arbeit.icns",
+            "UTTypeTagSpecification": {
+              "public.filename-extension": [
+                "nonius"
+              ]
+            }
+          }
+        ]
+      }
+    },
+    "dmg": {
+      "title": "Nonius",
+      "backgroundColor": "#f5f5f7",
+      "iconSize": 112,
+      "window": {
+        "width": 560,
+        "height": 380
+      },
+      "contents": [
+        {
+          "x": 150,
+          "y": 170,
+          "type": "file"
+        },
+        {
+          "x": 410,
+          "y": 170,
+          "type": "link",
+          "path": "/Applications"
+        }
+      ]
+    }
   }
 }

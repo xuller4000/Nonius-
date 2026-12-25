@@ -1,0 +1,1 @@
+export function setze(quelle: string, bau: string, ressourcen: string, datenOrdner: string, laeuft: { prozess?: unknown }): Promise<{ ok: boolean; log: string; toc: string; pdf?: Uint8Array; stellen: { datei: string; zeile: number; seite: number; y: number }[]; fehler: { datei: string; zeile: number; text: string }[] }>;

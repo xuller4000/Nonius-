@@ -86,6 +86,9 @@ export class Ansicht {
       g.setIndex(new THREE.BufferAttribute(n.dreiecke, 1));
       if (!n.normalen) g.computeVertexNormals();
       const farbe = this.farben && n.farbe ? new THREE.Color().setRGB(...n.farbe, THREE.SRGBColorSpace) : new THREE.Color(0xb9c0ca);
+      // Fast schwarze Teile aufhellen, sonst sind Kanten weder hier noch im Druck zu sehen
+      const hell = farbe.getHSL({ h: 0, s: 0, l: 0 }, THREE.SRGBColorSpace);
+      if (hell.l < 0.38) farbe.setHSL(hell.h, hell.s, 0.38, THREE.SRGBColorSpace);
       const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: farbe, metalness: 0.12, roughness: 0.62, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }));
       m.userData.netz = ni;
       this.koerper.add(m, new THREE.LineSegments(kanten(n, pos), new THREE.LineBasicMaterial({ color: 0x20242b })));

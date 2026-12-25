@@ -5,8 +5,9 @@ import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { describe, expect, it } from 'vitest';
 import { ausDatei, formelzeichenDatei, rechneDokument, werteDatei, wertAn, zuDatei } from '../src/dokument/format';
+import { setze as satz } from '../electron/satz.cjs';
 import { hauptdatei, LAYOUT, LEERE_ANGABEN } from '../src/dokument/vorlage';
-import { GRUND, gestaltungTex, schriftenIn, VORLAGEN, type Gestaltung } from '../src/dokument/gestaltung';
+import { GRUND, gestaltungTex, SCHRIFTEN, schriftenIn, VORLAGEN, type Gestaltung } from '../src/dokument/gestaltung';
 import { texText } from '../src/rechnen/satz';
 import { BEISPIEL } from '../src/dokument/beispiel';
 
@@ -44,21 +45,30 @@ describe('Dateiformat', () => {
   });
 });
 
-const xelatex = !spawnSync('xelatex', ['--version']).error;
+// NONIUS_TEX zeigt auf den Ordner mit dem mitgelieferten Tectonic, NONIUS_TEXDATEN auf dessen Speicher
+const TEX = process.env.NONIUS_TEX;
+const xelatex = !!TEX || !spawnSync('xelatex', ['--version']).error;
 const lauf = promisify(execFile);
-async function setze(kapitel: { datei: string; text: string; teil: 'vorspann' | 'haupt' | 'anhang' }[], g: Gestaltung, programm = 'xelatex') {
+async function setze(kapitel: { datei: string; text: string; teil: 'vorspann' | 'haupt' | 'anhang' }[], g: Gestaltung, angaben = BEISPIEL.angaben, programm = 'xelatex') {
   const o = mkdtempSync(join(process.env.NONIUS_AUS ?? tmpdir(), 'nonius-'));
   mkdirSync(join(o, 'kapitel'), { recursive: true });
   const s = rechneDokument(kapitel.map((k) => k.text), {});
   expect(s.bloecke.flat().flatMap((b) => b.zeilen).filter((z) => z.ergebnis.fehler).map((z) => z.ergebnis.quelltext + ': ' + z.ergebnis.fehler)).toEqual([]);
   const marken = new Set<string>();
   kapitel.forEach((k, i) => writeFileSync(join(o, 'kapitel', k.datei), zuDatei(k.text, s.bloecke[i], marken).tex));
-  writeFileSync(join(o, 'arbeit.tex'), hauptdatei(BEISPIEL.angaben, kapitel));
+  writeFileSync(join(o, 'arbeit.tex'), hauptdatei(angaben, kapitel));
   writeFileSync(join(o, 'layout.tex'), LAYOUT);
   writeFileSync(join(o, 'gestaltung.tex'), gestaltungTex(g, texText, schriftenIn(kapitel.map((k) => k.text))));
   writeFileSync(join(o, 'literatur.bib'), BEISPIEL.bib);
   writeFileSync(join(o, 'werte.tex'), werteDatei(s));
   writeFileSync(join(o, 'formelzeichen.tex'), formelzeichenDatei(s));
+  if (TEX) {
+    const r = await satz(o, join(o, 'bau'), TEX, process.env.NONIUS_TEXDATEN ?? tmpdir(), {});
+    if (!r.ok) throw new Error(r.log.slice(-3000));
+    expect(r.stellen.length).toBeGreaterThan(0);
+    expect(readFileSync(join(o, 'bau', 'arbeit.log'), 'utf8')).not.toMatch(/(Reference|Citation) .* undefined|Missing character/);
+    return '';
+  }
   const tex = () => lauf(programm, ['-interaction=nonstopmode', '-halt-on-error', '-file-line-error', 'arbeit.tex'], { cwd: o, encoding: 'utf8', maxBuffer: 1e8 });
   try { await tex(); await lauf('bibtex', ['arbeit'], { cwd: o }); await tex(); await tex(); } catch (e) { throw new Error(String((e as { stdout: string }).stdout).slice(-2500)); }
   expect(existsSync(join(o, 'arbeit.pdf'))).toBe(true);
@@ -83,6 +93,8 @@ Rechts
 \begin{spacing}{1.92}
 Ein Absatz mit doppeltem Zeilenabstand, der über mehr als eine Zeile läuft, damit man den Abstand zwischen den Zeilen auch wirklich sehen kann.
 \end{spacing}
+Mit σ ≤ 235 und µ, Ω, m², 5 \% \^{} \& \_, „Zitat“ bei ±2 °C.
+
 Vorn\\
 Neue Zeile\footnote{Eine Fußnote.} und ein \href{https://example.org/a?b=1&c=2#d}{Link}.
 
@@ -106,4 +118,11 @@ Nächste Seite, siehe \autoref{tab:a}.
 describe.skipIf(!xelatex)('echter Satz', () => {
   it.concurrent('das Beispiel wird ohne Fehler und offene Verweise gesetzt', async () => { await setze(BEISPIEL.kapitel, GRUND); }, 180000);
   it.concurrent.each(VORLAGEN.slice(1))('Formate mit Vorlage $name', async ({ g, name }) => { await setze([{ datei: 'f.tex', teil: 'haupt', text: FORMATE }], { ...GRUND, ...g, ...(name === 'Modern' ? { blocksatz: false, silben: false, zweiseitig: true, kopf: 'text' as const, kopfText: '50 % & mehr' } : {}) }); }, 180000);
+  // Lädt alles, was die Formatleiste und die Titelseite brauchen können, einmal in den Speicher
+  it.concurrent('alle Ersatzschriften, Formelgrößen und Zitierweisen', async () => {
+    const text = '\\chapter{Schriften}\n\\label{kap:s}\n\nBeleg \\cite[S.~3]{wittel2021}.\n\n'
+      + [...new Set(SCHRIFTEN.map((s) => s.ersatz))].map((e) => (/^(lm|texgyre)/.test(e) ? ['regular', 'bold', 'italic', 'bolditalic'].map((x) => `${e}${x}.otf`) : ['Regular', 'Bold', 'Italic', 'BoldItalic'].map((x) => `${e}${x}.ttf`)).map((d) => `{\\fontspec{${d}}Schrift}`).join(' ')).join('\n\n')
+      + '\n\n\\begin{flushleft}\n' + [6, 8, 9, 10, 12, 14, 17, 20, 25].map((p) => `\\groesse{${p}}{Text \\textbf{fett} \\textit{kursiv \\textbf{beides}} \\textsc{Kapital} \\texttt{fest}} \\groesse{${p}}{$a_{b_c}^{2}\\sum\\int\\sqrt{x}\\,\\mathbf{A}\\,\\mathbb{R}\\,\\mathcal{L}\\,\\Delta$}`).join('\n\n') + '\n\\end{flushleft}\n';
+    for (const z of ['numerisch', 'autorjahr'] as const) await setze([{ datei: 's.tex', teil: 'haupt', text }], GRUND, { ...BEISPIEL.angaben, zitierstil: z });
+  }, 300000);
 });

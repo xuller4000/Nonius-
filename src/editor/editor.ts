@@ -1,5 +1,5 @@
 /** Der Texteditor */
-import { autocompletion, completionStatus, type CompletionContext, type CompletionResult } from '@codemirror/autocomplete';
+import { acceptCompletion, autocompletion, closeCompletion, completionKeymap, completionStatus, selectedCompletion, type CompletionContext, type CompletionResult } from '@codemirror/autocomplete';
 import { defaultKeymap, history, historyKeymap } from '@codemirror/commands';
 import { openSearchPanel, search, searchKeymap } from '@codemirror/search';
 import { Compartment, EditorState, Prec, type Extension } from '@codemirror/state';
@@ -10,7 +10,7 @@ import { GRIECHISCHE_NAMEN, normName } from '../rechnen/baum';
 import { EINHEITEN } from '../rechnen/einheiten';
 import { wertAnzeige } from '../rechnen/satz';
 import { blockAn, inFormel } from './befehle';
-import { darstellung } from './darstellung';
+import { darstellung, setzeFokus } from './darstellung';
 import { formatschutz, loescheZeichen, neuerAbsatz, schalteFormat, verbinde, zeilenumbruch } from './formatieren';
 import { kontext, neuerStand, type Kontext } from './kontext';
 
@@ -106,7 +106,7 @@ export class Editor {
       return loescheZeichen(v, false) || verbinde(v);
     };
     /** Zeichen, die in LaTeX etwas anderes bedeuten oder etwas auslösen */
-    const eingabe = EditorView.inputHandler.of((v, von, bis, t) => {
+    const tippe = (v: EditorView, von: number, bis: number, t: string): boolean => {
       const l = v.state.doc.lineAt(von);
       const davor = l.text.slice(0, von - l.from);
       const setze = (s: string, c = s.length) => { v.dispatch({ changes: { from: von, to: bis, insert: s }, selection: { anchor: von + c }, userEvent: 'input.type', scrollIntoView: true }); return true; };
@@ -131,10 +131,27 @@ export class Editor {
       if (t === '@' && wortanfang) { this.rufe.zitat(v, true); return true; }
       if (t === '#') { this.rufe.verweis(v, true); return true; }
       if (t === '%' || t === '&' || t === '_') return setze(`\\${t}`);
+      if (t === '^') return setze('\\^{}');
       if (t === '"') return setze(wortanfang ? '„' : '“');
       if (t === '$') { if (l.text[von - l.from] === '$') return setze('', 1); return setze('$$', 1); }
       return false;
-    });
+    };
+    const eingabe = [
+      EditorView.inputHandler.of((v, von, bis, t) => {
+        // Neben Bausteinen liest Chromium manchmal den Zeilenumbruch mit, der darf nicht verschwinden
+        const { main } = v.state.selection;
+        if (main.empty && bis === von + 1 && von === main.head && v.state.sliceDoc(von, bis) === '\n' && !t.includes('\n')) { if (!tippe(v, von, von, t)) v.dispatch({ changes: { from: von, insert: t }, selection: { anchor: von + t.length }, userEvent: 'input.type' }); return true; }
+        return tippe(v, von, bis, t);
+      }),
+      // Einfaches Tippen läuft direkt, ohne Umweg über den Inhalt der Seite
+      EditorView.domEventHandlers({ beforeinput: (e, v) => {
+        if (e.inputType !== 'insertText' || !e.data || e.isComposing || v.composing || v.state.selection.ranges.length > 1) return false;
+        e.preventDefault();
+        const { from, to } = v.state.selection.main;
+        if (!tippe(v, from, to, e.data)) v.dispatch(v.state.replaceSelection(e.data), { userEvent: 'input.type', scrollIntoView: true });
+        return true;
+      } }),
+    ];
 
     this.view = new EditorView({
       parent: eltern,
@@ -151,8 +168,16 @@ export class Editor {
     const dateien = (l: DataTransfer | null) => [...(l?.files ?? [])];
     this.erweiterungen = [
       this.kon.of(kontext.of(k)), history(), drawSelection(), search({ top: true }), EditorState.allowMultipleSelections.of(true),
-      autocompletion({ override: [vorschlaege(k)], icons: false, defaultKeymap: true }),
-      Prec.high(keymap.of([{ key: 'Enter', run: (v) => (completionStatus(v.state) === 'active' ? false : enter(v)) }, { key: 'Backspace', run: zurueck }, { key: 'Delete', run: (v) => loescheZeichen(v, true) },
+      autocompletion({ override: [vorschlaege(k)], icons: false, defaultKeymap: false }),
+      Prec.high(keymap.of([{ key: 'Enter', run: (v) => {
+          if (completionStatus(v.state) === 'active') {
+            // Schon vollständig getippt: Enter heißt neue Zeile, nicht Vorschlag übernehmen
+            const p = v.state.selection.main.head, w = /[\p{L}\d_']+$/u.exec(v.state.doc.lineAt(p).text.slice(0, p - v.state.doc.lineAt(p).from))?.[0];
+            if (selectedCompletion(v.state)?.label !== w) return acceptCompletion(v);
+            closeCompletion(v);
+          }
+          return enter(v);
+        } }, { key: 'Tab', run: acceptCompletion }, ...completionKeymap.filter((x) => x.key !== 'Enter'), { key: 'Backspace', run: zurueck }, { key: 'Delete', run: (v) => loescheZeichen(v, true) },
         { key: 'Shift-Enter', run: (v) => !blockAn(v) && zeilenumbruch(v) }, { key: 'Mod-u', run: (v) => { if (!blockAn(v)) schalteFormat(v, 'unter'); return true; } }])), formatschutz,
       keymap.of([...defaultKeymap, ...historyKeymap, ...searchKeymap]), eingabe, darstellung, EditorView.lineWrapping,
       EditorView.contentAttributes.of({ spellcheck: 'true', lang: 'de', 'aria-label': 'Text' }), placeholder('Schreib los.'),
@@ -162,7 +187,7 @@ export class Editor {
         paste: (e, v) => { const d = dateien(e.clipboardData); if (!d.length || e.clipboardData?.types.includes('text/plain')) return false; e.preventDefault(); this.rufe.dateien(d, v); return true; },
       }),
       // Eingefügter Text aus Word oder PDF: Sonderzeichen entschärfen
-      EditorView.clipboardInputFilter.of((t, s) => (/\\|\$|%</.test(t) || findeInBlock(s) ? t : t.replace(/[%&#_]/g, '\\$&'))),
+      EditorView.clipboardInputFilter.of((t, s) => (/\\|\$|%</.test(t) || findeInBlock(s) ? t : t.replace(/[%&#_]/g, '\\$&').replace(/\^/g, '\\^{}'))),
     ];
   }
   private erweiterungen: Extension;
@@ -171,6 +196,7 @@ export class Editor {
     this.sperre = true;
     this.view.setState(EditorState.create({ doc: text, extensions: this.erweiterungen, selection: { anchor: Math.min(pos, text.length) } }));
     this.sperre = false;
+    this.view.dispatch({ effects: setzeFokus.of(this.view.hasFocus) });
     this.rufe.cursor(this.view);
   }
   auffrischen() { this.view.dispatch({ effects: neuerStand.of(null) }); }

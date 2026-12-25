@@ -32,7 +32,7 @@ export function lies(s: string, kommentar = true): { zeichen: Zeichen[]; huellen
       let bis = i + 1;
       if (s[i] === '\\') {
         const m = /^\\([a-zA-Z]+\*?)/.exec(s.slice(i, ende));
-        if (!m) bis = Math.min(i + 2, ende);
+        if (!m) bis = Math.min(i + (s.startsWith('\\^{}', i) ? 4 : 2), ende);
         else {
           bis = i + m[0].length;
           const name = m[1] === 'textcolor' && s.startsWith('[HTML]', bis) ? 'textcolor[HTML]' : m[1];
@@ -129,7 +129,7 @@ export function kern(z: string): [number, number] {
   return [i ? i[0].length : 0, e ? e.index : z.length];
 }
 /** Was am Ende zu lesen ist, ohne LaTeX */
-export const klartext = (s: string) => lies(s).zeichen.map((x) => x.t.replace(/^\\([%&_#$])$/, '$1').replace(/^~$/, ' ').replace(/^\\[a-zA-Z]+.*$/, '')).join('');
+export const klartext = (s: string) => lies(s).zeichen.map((x) => x.t.replace(/^\\([%&_#$])$/, '$1').replace(/^~$/, ' ').replace(/^\\\^\{\}$/, '^').replace(/^\\[a-zA-Z]+.*$/, '')).join('');
 
 export const css = (s: Stil, grund: number): string => [
   s.fett && 'font-weight:700', s.kursiv && 'font-style:italic', s.kapit && 'font-variant:small-caps', s.mono && 'font-family:ui-monospace,Menlo,monospace',

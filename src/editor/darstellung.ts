@@ -187,7 +187,7 @@ function gesetzteZeile(e: Ergebnis): HTMLElement {
 }
 const ergebnisText = (e: Ergebnis) => (e.wert && (e.typ === 'groesse' || e.typ === 'ausdruck') ? `= ${wertAnzeige(e.wert, e.einheit)}` : '');
 
-const INLINE = /\\(cite|autoref|ref|eqref|wert|label|footnote|href)\*?((?:\[[^\]]*\])*)\{((?:[^{}]|\{[^{}]*\})*)\}|(?<!\\)\$((?:[^$\\]|\\.)+)\$|\\([%&#_$])|(?<!\\)%.*$|(~)/g;
+const INLINE = /\\(cite|autoref|ref|eqref|wert|label|footnote|href)\*?((?:\[[^\]]*\])*)\{((?:[^{}]|\{[^{}]*\})*)\}|(?<!\\)\$((?:[^$\\]|\\.)+)\$|\\([%&#_$]|\^\{\})|(?<!\\)%.*$|(~)/g;
 const ABSATZ = /^\\(chapter|addchap|section|subsection|subsubsection)(\*?)\{(.*)\}\s*$/;
 
 /** Umgebungen, die als Ganzes dargestellt werden */
@@ -341,7 +341,7 @@ function baue(state: EditorState): { deko: DecorationSet; atom: DecorationSet } 
       const offen = beruehrt(von, bis);
       if (t[4] !== undefined) {
         if (offen) deko.push(Decoration.mark({ class: 'code-inline' }).range(von, bis)); else ersetze(von, bis, new Baustein(`$${t[4]}`, () => tex(t![4])));
-      } else if (t[5]) { ersetze(von, bis, new Baustein(`\\${t[5]}`, () => h('span', {}, t![5]))); }
+      } else if (t[5]) { ersetze(von, bis, new Baustein(`\\${t[5]}`, () => h('span', {}, t![5][0]))); }
       else if (t[6]) { ersetze(von, bis, new Baustein('~', () => h('span', { class: 'fest' }, '\u00a0'))); }
       else if (t[0][0] === '%') deko.push(Decoration.mark({ class: 'kommentar' }).range(von, bis));
       else if (offen && main.empty && main.from > von && main.from < bis) deko.push(Decoration.mark({ class: 'code-inline' }).range(von, bis));

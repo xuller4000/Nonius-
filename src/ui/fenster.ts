@@ -151,8 +151,8 @@ export async function fenster(app: HTMLElement) {
       }),
     ]));
     markiereGliederung(ed.view.state.selection.main.head);
-    seite.querySelector('[data-ansicht=literatur] em')!.textContent = String(a.quellen.length || '');
-    seite.querySelector('[data-ansicht=modelle] em')!.textContent = String(a.kopf.modelle.length || '');
+    seite.querySelector('.nav[data-ansicht=literatur] em')!.textContent = String(a.quellen.length || '');
+    seite.querySelector('.nav[data-ansicht=modelle] em')!.textContent = String(a.kopf.modelle.length || '');
   }
   function markiereGliederung(pos: number) {
     const u = [...gliederung.querySelectorAll<HTMLElement>('.unter')];
@@ -194,7 +194,7 @@ export async function fenster(app: HTMLElement) {
       platz: 'Autor, Titel oder Wort aus einem PDF', leer: a.quellen.length ? 'Nichts gefunden' : 'Noch keine Quellen angelegt', bei: beimCursor(), zu: () => { if (zeichen) B.fuegeEin(v, '@'); else v.focus(); },
       suche: (q) => [
         ...a.quellen.filter((x) => !q || passt(q, x.schluessel, ...Object.values(x.felder))).slice(0, 8).map((x): Treffer => ({ titel: kurz(x), neben: titel(x), zeichen: 'buch', gruppe: 'Quellen', an: () => { setzeZitat(x.schluessel); melde('Zitat ohne Seite. Im PDF markieren setzt die genaue Stelle.', 'info', 'PDF öffnen', () => kon.zitatOeffnen(x.schluessel)); } })),
-        ...l.fundstellen(q, 8).map((f): Treffer => ({ titel: '', html: h('span', {}, f.vor.slice(-28), h('mark', {}, f.treffer), f.nach.slice(0, 40)), neben: `${kurz(a.quellen.find((x) => x.schluessel === f.schluessel)!)}, S. ${f.seite}`, zeichen: 'zitat', gruppe: 'Fundstellen in PDFs', an: () => { l.merkeBeleg(f.schluessel, f.pdfSeite, f.treffer); setzeZitat(f.schluessel, f.seite); } })),
+        ...l.fundstellen(q, 8).map((f): Treffer => ({ titel: '', html: h('span', {}, f.vor.slice(-34).replace(/^\S*\s/, ''), h('mark', {}, f.treffer), f.nach.slice(0, 40)), neben: `${kurz(a.quellen.find((x) => x.schluessel === f.schluessel)!)}, S. ${f.seite}`, zeichen: 'zitat', gruppe: 'Fundstellen in PDFs', an: () => { l.merkeBeleg(f.schluessel, f.pdfSeite, f.treffer); setzeZitat(f.schluessel, f.seite); } })),
         ...(q ? [{ titel: `„${q}“ als neue Quelle suchen …`, zeichen: 'plus', gruppe: 'Neu', an: () => { ansicht('literatur'); l.neu(q); } }] : []),
       ],
     });
