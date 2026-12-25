@@ -1,5 +1,6 @@
 // Hauptprozess: Fenster, Dateien, Menü
-const { app, BrowserWindow, Menu, dialog, ipcMain, net, shell, nativeTheme, systemPreferences } = require('electron');
+const { app, BrowserWindow, Menu, dialog, ipcMain, net, protocol, session, shell, nativeTheme, systemPreferences } = require('electron');
+const { pathToFileURL } = require('node:url');
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
@@ -7,6 +8,8 @@ const { execFile } = require('node:child_process');
 const { setze } = require('./satz.cjs');
 
 const MAC = process.platform === 'darwin';
+// Eigene Adresse statt file://, sonst laufen Hintergrundprozesse und WebAssembly nicht
+protocol.registerSchemesAsPrivileged([{ scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } }]);
 if (process.env.NONIUS_DATEN) app.setPath('userData', process.env.NONIUS_DATEN);
 app.setName('Nonius');
 const daten = () => app.getPath('userData');
@@ -100,7 +103,7 @@ function fenster(pfad, art = 'arbeit') {
   try { f.webContents.session.setSpellCheckerLanguages(['de-DE', 'en-US']); } catch { /* macOS wählt selbst */ }
   f.once('ready-to-show', () => f.show());
   f.webContents.setWindowOpenHandler(({ url }) => { if (/^https?:/.test(url)) shell.openExternal(url); return { action: 'deny' }; });
-  f.webContents.on('will-navigate', (e) => e.preventDefault());
+  f.webContents.on('will-navigate', (e) => { if (e.url !== f.webContents.getURL()) e.preventDefault(); });
   f.webContents.on('context-menu', (_, p) => {
     const v = p.dictionarySuggestions.map((s) => ({ label: s, click: () => f.webContents.replaceMisspelling(s) }));
     if (p.misspelledWord) v.push({ label: 'Zum Wörterbuch hinzufügen', click: () => f.webContents.session.addWordToSpellCheckerDictionary(p.misspelledWord) }, { type: 'separator' });
@@ -118,7 +121,7 @@ function fenster(pfad, art = 'arbeit') {
     schliesse(d).then((ja) => { if (ja) { zu = true; f.close(); } });
   });
   f.on('closed', () => { const d = offen.get(id); d?.laeuft.prozess?.kill(); offen.delete(id); if (!beendet) sitzungMerken(); });
-  f.loadFile(path.join(__dirname, '..', 'dist', 'index.html'), { query: { art, mac: MAC ? '1' : '0' } });
+  f.loadURL(`app://nonius/index.html?art=${art}&mac=${MAC ? 1 : 0}`);
   if (pfad) { alsZuletzt(pfad); sitzungMerken(); }
   return f;
 }
@@ -253,7 +256,7 @@ griff('exportLatex', async (d) => {
   const r = await dialog.showSaveDialog(d.fenster, { buttonLabel: 'Exportieren', defaultPath: path.join(app.getPath('documents'), `${titelVon(d)} LaTeX.zip`), filters: [{ name: 'ZIP für Overleaf', extensions: ['zip'] }] });
   if (r.canceled || !r.filePath) return undefined;
   fs.rmSync(r.filePath, { force: true });
-  const was = ['arbeit.tex', 'layout.tex', 'werte.tex', 'formelzeichen.tex', 'literatur.bib', 'kapitel', 'bilder'].filter((n) => fs.existsSync(path.join(d.pfad, n)));
+  const was = ['arbeit.tex', 'layout.tex', 'gestaltung.tex', 'werte.tex', 'formelzeichen.tex', 'literatur.bib', 'kapitel', 'bilder'].filter((n) => fs.existsSync(path.join(d.pfad, n)));
   await new Promise((ok, nein) => execFile('/usr/bin/zip', ['-r', '-X', '-q', r.filePath, ...was], { cwd: d.pfad }, (e) => (e ? nein(e) : ok())));
   shell.showItemInFolder(r.filePath);
   return path.basename(r.filePath);
@@ -322,16 +325,19 @@ function menue() {
     { label: 'Einfügen', submenu: [
       p('Rechnung', 'CmdOrCtrl+R', 'rechnung'), p('Formel', 'CmdOrCtrl+Alt+F', 'formel'), p('Berechneter Wert', 'CmdOrCtrl+Shift+W', 'wert'), t,
       p('Bild …', 'CmdOrCtrl+Alt+B', 'bild'), p('Tabelle', 'CmdOrCtrl+T', 'tabelle'), p('3D-Modell (STEP) …', undefined, 'modell'), t,
-      p('Zitat …', 'CmdOrCtrl+Alt+Z', 'zitat'), p('Verweis …', 'CmdOrCtrl+Alt+V', 'verweis'), t, p('Neues Kapitel', 'CmdOrCtrl+Shift+N', 'kapitel'),
+      p('Zitat …', 'CmdOrCtrl+Alt+Z', 'zitat'), p('Verweis …', 'CmdOrCtrl+Alt+V', 'verweis'), p('Fußnote …', 'CmdOrCtrl+Alt+N', 'fussnote'), p('Link …', undefined, 'link'), t,
+      p('Seitenumbruch', 'CmdOrCtrl+Shift+Return', 'umbruch'), p('Leerraum', undefined, 'leerraum'), t, p('Neues Kapitel', 'CmdOrCtrl+Shift+N', 'kapitel'),
     ] },
     { label: 'Format', submenu: [
-      p('Fett', 'CmdOrCtrl+B', 'fett'), p('Kursiv', 'CmdOrCtrl+I', 'kursiv'), t,
+      p('Gestaltung …', 'CmdOrCtrl+Alt+G', 'gestaltung'), t,
+      p('Fett', 'CmdOrCtrl+B', 'fett'), p('Kursiv', 'CmdOrCtrl+I', 'kursiv'), p('Unterstrichen', 'CmdOrCtrl+U', 'unter'), p('Durchgestrichen', undefined, 'durch'), p('Hochgestellt', 'Ctrl+CmdOrCtrl+Plus', 'hoch'), p('Tiefgestellt', 'Ctrl+CmdOrCtrl+-', 'tief'), p('Formatierung löschen', undefined, 'ohne-format'), t,
+      { label: 'Ausrichtung', submenu: [p('Linksbündig', undefined, 'aus-links'), p('Zentriert', undefined, 'aus-mitte'), p('Rechtsbündig', undefined, 'aus-rechts'), p('Wie im Dokument', undefined, 'aus-block')] }, t,
       p('Fließtext', 'CmdOrCtrl+Alt+0', 'absatz-text'), p('Kapitel', 'CmdOrCtrl+Alt+1', 'absatz-chapter'), p('Abschnitt', 'CmdOrCtrl+Alt+2', 'absatz-section'), p('Unterabschnitt', 'CmdOrCtrl+Alt+3', 'absatz-subsection'), t,
       p('Liste', 'CmdOrCtrl+Shift+7', 'liste'), p('Nummerierte Liste', 'CmdOrCtrl+Shift+8', 'nummern'),
     ] },
     { label: 'Darstellung', submenu: [
-      p('Seitenleiste', 'CmdOrCtrl+Alt+S', 'seitenleiste'), p('PDF daneben', 'CmdOrCtrl+Alt+P', 'pdf'), p('PDF aktualisieren', 'CmdOrCtrl+Return', 'setzen'), t,
-      p('Text', 'CmdOrCtrl+1', 'ansicht-text'), p('Literatur', 'CmdOrCtrl+2', 'ansicht-literatur'), p('3D-Modelle', 'CmdOrCtrl+3', 'ansicht-modelle'), p('Prüfen', 'CmdOrCtrl+4', 'ansicht-pruefen'), t,
+      p('Seitenleiste', 'CmdOrCtrl+Alt+S', 'seitenleiste'), p('Formatleiste', undefined, 'formatleiste'), p('PDF daneben', 'CmdOrCtrl+Alt+P', 'pdf'), p('PDF aktualisieren', 'CmdOrCtrl+Return', 'setzen'), t,
+      p('Text', 'CmdOrCtrl+1', 'ansicht-text'), p('Literatur', 'CmdOrCtrl+2', 'ansicht-literatur'), p('3D-Modelle', 'CmdOrCtrl+3', 'ansicht-modelle'), p('Prüfen', 'CmdOrCtrl+4', 'ansicht-pruefen'), p('Inhaltsverzeichnis', 'CmdOrCtrl+5', 'ansicht-verzeichnis'), t,
       p('Text größer', 'CmdOrCtrl+Plus', 'groesser'), p('Text kleiner', 'CmdOrCtrl+-', 'kleiner'), t, { role: 'togglefullscreen', label: 'Vollbild' },
       ...(app.isPackaged ? [] : [{ role: 'toggleDevTools' }]),
     ] },
@@ -357,6 +363,14 @@ if (!process.env.NONIUS_DATEN && !app.requestSingleInstanceLock()) app.quit();
 app.on('second-instance', () => { const f = BrowserWindow.getAllWindows()[0]; if (f) f.focus(); });
 app.whenReady().then(() => {
   try { Object.assign(gemerkt, JSON.parse(fs.readFileSync(merkDatei(), 'utf8'))); } catch { /* erster Start */ }
+  const dist = path.join(__dirname, '..', 'dist');
+  protocol.handle('app', (a) => {
+    const p = path.join(dist, path.normalize(decodeURIComponent(new URL(a.url).pathname)));
+    return p.startsWith(dist + path.sep) && fs.existsSync(p) ? net.fetch(pathToFileURL(p).toString()) : new Response('', { status: 404 });
+  });
+  const darf = new Set(['local-fonts', 'clipboard-sanitized-write', 'clipboard-read', 'fullscreen']);
+  session.defaultSession.setPermissionRequestHandler((_, was, ja) => ja(darf.has(was)));
+  session.defaultSession.setPermissionCheckHandler((_, was) => darf.has(was));
   menue();
   const wieder = wartend.length ? wartend : gemerkt.sitzung.filter((p) => fs.existsSync(p) && istArbeit(p));
   if (wieder.length) wieder.forEach((p) => fenster(p)); else fenster(undefined, 'start');

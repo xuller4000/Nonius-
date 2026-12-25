@@ -53,11 +53,12 @@ export function hauptdatei(a: Angaben, k: KapitelEintrag[], alt?: string): strin
     return Object.entries(teile).reduce((t, [n, i]) => t.replace(new RegExp(`%<${n}>[\\s\\S]*?%</${n}>`), () => block(n, i)), alt);
   }
   return `% !TeX program = xelatex
-\\documentclass[a4paper,11pt,parskip=half,listof=totoc,numbers=noenddot,headings=normal]{scrreprt}
+\\documentclass[a4paper,listof=totoc,numbers=noenddot,headings=normal]{scrreprt}
 
 ${block('angaben', teile.angaben)}
 
 \\input{layout}
+\\input{gestaltung}
 ${block('literatur', teile.literatur)}
 \\usepackage[hidelinks,unicode]{hyperref}
 \\hypersetup{pdftitle={\\AngabeTitel},pdfauthor={\\AngabeAutor}}
@@ -69,21 +70,21 @@ ${block('inhalt', teile.inhalt)}
 `;
 }
 
-export const LAYOUT = String.raw`% Layout der Arbeit. Alles hier darfst du ändern, Nonius fasst die Datei nach dem Anlegen nicht mehr an.
+export const LAYOUT = String.raw`% Pakete und Bausteine. Alles hier darfst du ändern, Nonius fasst die Datei nach dem Anlegen nicht mehr an.
+% Schrift, Ränder und Überschriften stehen in gestaltung.tex und kommen aus dem Fenster „Gestaltung“.
 \usepackage{iftex}
 \ifpdftex
   \usepackage[T1]{fontenc}
   \usepackage[utf8]{inputenc}
-  \usepackage{lmodern}
 \else
-  \usepackage{fontspec}
+  \usepackage[no-math]{fontspec}
 \fi
 \usepackage[ngerman]{babel}
 \usepackage[autostyle=true]{csquotes}
-\usepackage[left=30mm,right=25mm,top=25mm,bottom=30mm]{geometry}
-\usepackage{xcolor}
+\usepackage[a4paper]{geometry}
+\usepackage[table]{xcolor}
 \usepackage{setspace}
-\setstretch{1.2}
+\usepackage[normalem]{ulem}
 \usepackage{microtype}
 \usepackage{amsmath,amssymb,mathtools}
 \usepackage{siunitx}
@@ -93,6 +94,7 @@ export const LAYOUT = String.raw`% Layout der Arbeit. Alles hier darfst du ände
 \usepackage[font=small,labelfont=bf,format=plain]{caption}
 \usepackage{enumitem}
 \setlist{nosep,leftmargin=*}
+\usepackage[automark]{scrlayer-scrpage}
 \usepackage{pgfplots}
 \pgfplotsset{compat=1.17,
   every axis/.append style={width=0.82\linewidth,height=0.5\linewidth,axis lines=left,grid=major,
@@ -101,17 +103,18 @@ export const LAYOUT = String.raw`% Layout der Arbeit. Alles hier darfst du ände
     /pgf/number format/use comma,/pgf/number format/1000 sep={\,}},
   cycle list={{black},{black!55,dashed},{blue!60!black},{red!65!black,dashdotted}}}
 \allowdisplaybreaks
-
-% Überschriften
-\addtokomafont{disposition}{\rmfamily}
+\emergencystretch=1.5em
 \RedeclareSectionCommand[beforeskip=0pt,afterskip=1.5\baselineskip]{chapter}
 
-% Kopfzeile
-\usepackage[automark,headsepline=0.4pt]{scrlayer-scrpage}
-\clearpairofpagestyles
-\ihead{\headmark}
-\ofoot*{\pagemark}
-\pagestyle{scrheadings}
+% Formate aus der Formatleiste
+\DeclareRobustCommand{\groesse}[2]{{\fontsize{#1pt}{\dimexpr 1.2\dimexpr#1pt\relax\relax}\selectfont #2}}
+\DeclareRobustCommand{\markiert}[2]{\bgroup\markoverwith{\textcolor[HTML]{#1}{\rule[-0.55ex]{2pt}{2.6ex}}}\ULon{#2}}
+\DeclareRobustCommand{\schrift}[2]{{\ifcsname schrift@#1\endcsname\csname schrift@#1\endcsname\fi #2}}
+\newcommand{\SchriftLaden}[4]{% Name, Befehl, Ersatz aus TeX, dessen Schnitte
+  \IfFontExistsTF{#1}{\newfontfamily{#2}{#1}}{\newfontfamily{#2}{#3}[#4]}%
+  \expandafter\let\csname schrift@#1\endcsname#2}
+\AtBeginDocument{\pdfstringdefDisableCommands{%
+  \def\groesse#1#2{#2}\def\markiert#1#2{#2}\def\schrift#1#2{#2}\let\uline\relax\let\sout\relax}}
 
 % Werte aus Rechnungen: \setzewert legt fest, \wert setzt ein
 \makeatletter

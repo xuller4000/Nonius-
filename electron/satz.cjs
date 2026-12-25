@@ -104,7 +104,7 @@ async function setze(quelle, bau, ressourcen, datenOrdner, laeuft) {
   const w = werkzeug(ressourcen);
   if (!w) return { ok: false, fehler: [{ datei: '', zeile: 0, text: 'Es ist kein LaTeX vorhanden. Nonius bringt normalerweise eines mit; bitte das Programm neu installieren.' }], log: '' };
   fs.mkdirSync(bau, { recursive: true });
-  for (const n of ['kapitel', 'bilder', 'arbeit.tex', 'layout.tex', 'werte.tex', 'formelzeichen.tex', 'literatur.bib']) {
+  for (const n of ['kapitel', 'bilder', 'arbeit.tex', 'layout.tex', 'gestaltung.tex', 'werte.tex', 'formelzeichen.tex', 'literatur.bib']) {
     const v = path.join(quelle, n), z = path.join(bau, n);
     if (fs.existsSync(v)) fs.cpSync(v, z, { recursive: true });
   }
@@ -136,6 +136,7 @@ async function setze(quelle, bau, ressourcen, datenOrdner, laeuft) {
   return {
     ok, log, fehler: ok ? [] : fehlerAus(log),
     pdf: ok ? fs.readFileSync(pdf) : undefined,
+    toc: ok ? ['toc', 'lof', 'lot'].map((e) => path.join(bau, `arbeit.${e}`)).filter((p) => fs.existsSync(p)).map((p) => fs.readFileSync(p, 'utf8')).join('\n') : '',
     stellen: ok ? synctex(path.join(bau, 'arbeit.synctex.gz'), bau) : [],
   };
 }

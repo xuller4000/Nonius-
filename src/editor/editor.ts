@@ -1,0 +1,187 @@
+/** Der Texteditor */
+import { autocompletion, completionStatus, type CompletionContext, type CompletionResult } from '@codemirror/autocomplete';
+import { defaultKeymap, history, historyKeymap } from '@codemirror/commands';
+import { openSearchPanel, search, searchKeymap } from '@codemirror/search';
+import { Compartment, EditorState, Prec, type Extension } from '@codemirror/state';
+import { drawSelection, EditorView, keymap, placeholder } from '@codemirror/view';
+import { AUF, ZU } from '../dokument/format';
+import { FUNKTIONEN } from '../rechnen/auswerten';
+import { GRIECHISCHE_NAMEN, normName } from '../rechnen/baum';
+import { EINHEITEN } from '../rechnen/einheiten';
+import { wertAnzeige } from '../rechnen/satz';
+import { blockAn, inFormel } from './befehle';
+import { darstellung } from './darstellung';
+import { formatschutz, loescheZeichen, neuerAbsatz, schalteFormat, verbinde, zeilenumbruch } from './formatieren';
+import { kontext, neuerStand, type Kontext } from './kontext';
+
+export interface Rufe {
+  geaendert: (text: string) => void;
+  cursor: (v: EditorView) => void;
+  zitat: (v: EditorView, zeichen: boolean) => void;
+  verweis: (v: EditorView, zeichen: boolean) => void;
+  dateien: (d: File[], v: EditorView) => void;
+}
+
+function vorschlaege(k: Kontext) {
+  return (c: CompletionContext): CompletionResult | null => {
+    const v = c.view;
+    if (!v || !blockAn(v, c.pos)) return null;
+    const l = c.state.doc.lineAt(c.pos);
+    const davor = l.text.slice(0, c.pos - l.from);
+    if ((davor.match(/"/g) ?? []).length % 2) return null;
+    const quelle = /@([\p{L}\d]*)$/u.exec(davor);
+    if (quelle) return { from: c.pos - quelle[1].length, options: [{ label: 'Annahme', detail: 'eigene Annahme' }, ...k.arbeit.quellen.map((q) => ({ label: q.schluessel, detail: q.felder.title?.slice(0, 40) }))], filter: true };
+    const w = /[\p{L}_][\p{L}\d_']*$/u.exec(davor);
+    if (!w || (w[0].length < 2 && !c.explicit)) return null;
+    const von = c.pos - w[0].length;
+    const nachZahl = /[\d)\]]\s*$|=\s*$/.test(davor.slice(0, -w[0].length)) && !/:=\s*$/.test(davor.slice(0, -w[0].length));
+    const kap = k.kapitel();
+    const namen = new Map<string, string>();
+    for (const d of k.arbeit.stand.definitionen) if (d.kapitel < kap || (d.kapitel === kap && d.pos < l.from)) namen.set(d.name, wertAnzeige(d.eintrag.wert, d.eintrag.einheit, d.eintrag.text));
+    return {
+      from: von, validFor: /^[\p{L}\d_']*$/u,
+      options: [
+        ...(nachZahl ? Object.values(EINHEITEN).map((e) => ({ label: e.zeichen, type: 'keyword', boost: -1 })) : []),
+        ...[...namen].map(([n, w2]) => ({ label: n, detail: w2, type: 'variable', boost: 2 })),
+        ...FUNKTIONEN.map((f) => ({ label: f.name, detail: f.hilfe, type: 'function', apply: (v2: EditorView, _: unknown, a: number, b: number) => { const i = f.muster.indexOf('§'); v2.dispatch({ changes: { from: a, to: b, insert: f.muster.replace('§', '') }, selection: { anchor: a + i } }); } })),
+        ...Object.entries(GRIECHISCHE_NAMEN).map(([n, z]) => ({ label: n, detail: z, type: 'constant', apply: z, boost: 1 })),
+      ],
+    };
+  };
+}
+
+export class Editor {
+  readonly view: EditorView;
+  private kon = new Compartment();
+  private sperre = false;
+
+  constructor(eltern: HTMLElement, k: Kontext, private rufe: Rufe) {
+    const enter = (v: EditorView): boolean => {
+      const { main } = v.state.selection;
+      const l = v.state.doc.lineAt(main.head);
+      const b = blockAn(v);
+      if (!main.empty) return !b && neuerAbsatz(v);
+      if (b) {
+        // Leere letzte Zeile: Rechnung verlassen
+        if (!l.text.trim() && l.to === b.bis - ZU.length - 1 && b.zeilen.length > 1) {
+          const nach = v.state.doc.sliceString(b.bis, b.bis + 2);
+          const plus = nach.startsWith('\n\n') || nach === '\n' ? '' : '\n';
+          v.dispatch({ changes: [{ from: l.from - 1, to: l.to }, ...(plus ? [{ from: b.bis, insert: plus }] : [])], selection: { anchor: b.bis - (l.to - l.from + 1) + 1 }, scrollIntoView: true });
+          return true;
+        }
+        v.dispatch({ changes: { from: main.head, insert: '\n' }, selection: { anchor: main.head + 1 }, scrollIntoView: true, userEvent: 'input' });
+        return true;
+      }
+      const item = /^(\s*)\\item(\s*)(.*)$/.exec(l.text);
+      if (item) {
+        if (!item[3].trim()) {
+          // Leerer Punkt beendet die Liste
+          const n = v.state.doc.line(Math.min(l.number + 1, v.state.doc.lines));
+          if (/^\s*\\end\{/.test(n.text)) { v.dispatch({ changes: [{ from: l.from, to: n.from }, { from: n.to, insert: '\n' }], selection: { anchor: n.to - (n.from - l.from) + 1 }, scrollIntoView: true }); return true; }
+        }
+        return neuerAbsatz(v, `${item[1]}\\item `);
+      }
+      if (/^\\(chapter|addchap|section|subsection|subsubsection)\*?\{.*\}\s*$/.test(l.text) && main.head >= l.to - 1) {
+        v.dispatch({ changes: { from: l.to, insert: '\n\n' }, selection: { anchor: l.to + 2 }, scrollIntoView: true, userEvent: 'input' });
+        return true;
+      }
+      return neuerAbsatz(v);
+    };
+    const zurueck = (v: EditorView): boolean => {
+      const { main } = v.state.selection;
+      if (!main.empty) return false;
+      const b = blockAn(v);
+      const l = v.state.doc.lineAt(main.head);
+      if (b && main.head === l.from) {
+        if (b.zeilen.length <= 1 && !l.text.trim()) { v.dispatch({ changes: { from: b.von, to: b.bis }, selection: { anchor: b.von } }); return true; }
+        if (l.from === b.von + AUF.length + 1) return true; // nicht in die verborgene Kopfzeile hinein
+      }
+      if (b) return false;
+      if (/^\s*\\item\s?$/.test(l.text.slice(0, main.head - l.from)) && /\\begin\{/.test(l.number > 1 ? v.state.doc.line(l.number - 1).text : '')) {
+        const n = v.state.doc.line(l.number + 1), p = v.state.doc.line(l.number - 1);
+        if (/\\end\{/.test(n.text)) { const t = l.text.replace(/^\s*\\item\s?/, ''); v.dispatch({ changes: { from: p.from, to: n.to, insert: t }, selection: { anchor: p.from } }); return true; }
+      }
+      const u = /^\\(chapter|addchap|section|subsection|subsubsection)\*?\{/.exec(l.text);
+      if (u && main.head === l.from + u[0].length) { const t = l.text.replace(/^\\\w+\*?\{(.*)\}\s*$/, '$1'); v.dispatch({ changes: { from: l.from, to: l.to, insert: t }, selection: { anchor: l.from } }); return true; }
+      return loescheZeichen(v, false) || verbinde(v);
+    };
+    /** Zeichen, die in LaTeX etwas anderes bedeuten oder etwas auslösen */
+    const eingabe = EditorView.inputHandler.of((v, von, bis, t) => {
+      const l = v.state.doc.lineAt(von);
+      const davor = l.text.slice(0, von - l.from);
+      const setze = (s: string, c = s.length) => { v.dispatch({ changes: { from: von, to: bis, insert: s }, selection: { anchor: von + c }, userEvent: 'input.type', scrollIntoView: true }); return true; };
+      if (blockAn(v, von)) {
+        if (t === '*') return setze('·');
+        if (t === '(' ) return false;
+        // sigma wird beim Weitertippen zu σ, außer in Text und nach @
+        if (/^[^\p{L}\d]$/u.test(t) && !((davor.match(/"/g) ?? []).length % 2) && !/@[^\s|]*$/.test(davor)) {
+          const w = /(?<![\p{L}\d_])[\p{L}][\p{L}\d]*(?:_[\p{L}\d]*)*$/u.exec(davor);
+          if (w && normName(w[0]) !== w[0]) {
+            const n = normName(w[0]);
+            const a = von - w[0].length;
+            v.dispatch({ changes: { from: a, to: bis, insert: n + t }, selection: { anchor: a + n.length + t.length }, userEvent: 'input.type' });
+            return true;
+          }
+        }
+        return false;
+      }
+      if (inFormel(v)) return false;
+      if (davor.endsWith('\\')) return false;
+      const wortanfang = !davor || /[\s(\u201e„"]$/.test(davor);
+      if (t === '@' && wortanfang) { this.rufe.zitat(v, true); return true; }
+      if (t === '#') { this.rufe.verweis(v, true); return true; }
+      if (t === '%' || t === '&' || t === '_') return setze(`\\${t}`);
+      if (t === '"') return setze(wortanfang ? '„' : '“');
+      if (t === '$') { if (l.text[von - l.from] === '$') return setze('', 1); return setze('$$', 1); }
+      return false;
+    });
+
+    this.view = new EditorView({
+      parent: eltern,
+      state: EditorState.create({ doc: '', extensions: [] }),
+      dispatchTransactions: (trs, v) => {
+        v.update(trs);
+        if (trs.some((t) => t.docChanged) && !this.sperre) {
+          this.rufe.geaendert(v.state.doc.toString());
+          queueMicrotask(() => v.dispatch({ effects: neuerStand.of(null) }));
+        }
+        if (trs.some((t) => t.docChanged || t.selection)) this.rufe.cursor(v);
+      },
+    });
+    const dateien = (l: DataTransfer | null) => [...(l?.files ?? [])];
+    this.erweiterungen = [
+      this.kon.of(kontext.of(k)), history(), drawSelection(), search({ top: true }), EditorState.allowMultipleSelections.of(true),
+      autocompletion({ override: [vorschlaege(k)], icons: false, defaultKeymap: true }),
+      Prec.high(keymap.of([{ key: 'Enter', run: (v) => (completionStatus(v.state) === 'active' ? false : enter(v)) }, { key: 'Backspace', run: zurueck }, { key: 'Delete', run: (v) => loescheZeichen(v, true) },
+        { key: 'Shift-Enter', run: (v) => !blockAn(v) && zeilenumbruch(v) }, { key: 'Mod-u', run: (v) => { if (!blockAn(v)) schalteFormat(v, 'unter'); return true; } }])), formatschutz,
+      keymap.of([...defaultKeymap, ...historyKeymap, ...searchKeymap]), eingabe, darstellung, EditorView.lineWrapping,
+      EditorView.contentAttributes.of({ spellcheck: 'true', lang: 'de', 'aria-label': 'Text' }), placeholder('Schreib los.'),
+      EditorState.phrases.of({ Find: 'Suchen', Replace: 'Ersetzen', next: 'Weiter', previous: 'Zurück', all: 'Alle', 'match case': 'Groß/klein', 'by word': 'Ganzes Wort', regexp: 'Muster', replace: 'Ersetzen', 'replace all': 'Alle ersetzen', close: 'Schließen', 'current match': 'Treffer', 'replaced $ matches': '$ ersetzt', 'on line': 'in Zeile' }),
+      EditorView.domEventHandlers({
+        drop: (e, v) => { const d = dateien(e.dataTransfer); if (!d.length) return false; e.preventDefault(); const p = v.posAtCoords({ x: e.clientX, y: e.clientY }); if (p !== null) v.dispatch({ selection: { anchor: p } }); this.rufe.dateien(d, v); return true; },
+        paste: (e, v) => { const d = dateien(e.clipboardData); if (!d.length || e.clipboardData?.types.includes('text/plain')) return false; e.preventDefault(); this.rufe.dateien(d, v); return true; },
+      }),
+      // Eingefügter Text aus Word oder PDF: Sonderzeichen entschärfen
+      EditorView.clipboardInputFilter.of((t, s) => (/\\|\$|%</.test(t) || findeInBlock(s) ? t : t.replace(/[%&#_]/g, '\\$&'))),
+    ];
+  }
+  private erweiterungen: Extension;
+
+  zeige(text: string, pos = 0) {
+    this.sperre = true;
+    this.view.setState(EditorState.create({ doc: text, extensions: this.erweiterungen, selection: { anchor: Math.min(pos, text.length) } }));
+    this.sperre = false;
+    this.rufe.cursor(this.view);
+  }
+  auffrischen() { this.view.dispatch({ effects: neuerStand.of(null) }); }
+  springe(pos: number) {
+    this.view.dispatch({ selection: { anchor: Math.min(pos, this.view.state.doc.length) }, effects: EditorView.scrollIntoView(Math.min(pos, this.view.state.doc.length), { y: 'center' }) });
+    this.view.focus();
+  }
+  suche() { openSearchPanel(this.view); }
+}
+const findeInBlock = (s: EditorState) => {
+  const p = s.selection.main.head;
+  const t = s.sliceDoc(0, p);
+  return t.lastIndexOf(AUF) > t.lastIndexOf(ZU);
+};

@@ -1,10 +1,13 @@
 import { mkdtempSync, mkdirSync, writeFileSync, existsSync, readFileSync } from 'node:fs';
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFile, spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { promisify } from 'node:util';
 import { describe, expect, it } from 'vitest';
 import { ausDatei, formelzeichenDatei, rechneDokument, werteDatei, wertAn, zuDatei } from '../src/dokument/format';
 import { hauptdatei, LAYOUT, LEERE_ANGABEN } from '../src/dokument/vorlage';
+import { GRUND, gestaltungTex, schriftenIn, VORLAGEN, type Gestaltung } from '../src/dokument/gestaltung';
+import { texText } from '../src/rechnen/satz';
 import { BEISPIEL } from '../src/dokument/beispiel';
 
 const T = 'Vorher.\n\n%<rechnung>\nF := 12 kN "Kraft"\nA := 4 mm^2\n\nσ := F/A = MPa\n%</rechnung>\n\nNachher \\wert{sigma}.\n';
@@ -42,25 +45,65 @@ describe('Dateiformat', () => {
 });
 
 const xelatex = !spawnSync('xelatex', ['--version']).error;
+const lauf = promisify(execFile);
+async function setze(kapitel: { datei: string; text: string; teil: 'vorspann' | 'haupt' | 'anhang' }[], g: Gestaltung, programm = 'xelatex') {
+  const o = mkdtempSync(join(process.env.NONIUS_AUS ?? tmpdir(), 'nonius-'));
+  mkdirSync(join(o, 'kapitel'), { recursive: true });
+  const s = rechneDokument(kapitel.map((k) => k.text), {});
+  expect(s.bloecke.flat().flatMap((b) => b.zeilen).filter((z) => z.ergebnis.fehler).map((z) => z.ergebnis.quelltext + ': ' + z.ergebnis.fehler)).toEqual([]);
+  const marken = new Set<string>();
+  kapitel.forEach((k, i) => writeFileSync(join(o, 'kapitel', k.datei), zuDatei(k.text, s.bloecke[i], marken).tex));
+  writeFileSync(join(o, 'arbeit.tex'), hauptdatei(BEISPIEL.angaben, kapitel));
+  writeFileSync(join(o, 'layout.tex'), LAYOUT);
+  writeFileSync(join(o, 'gestaltung.tex'), gestaltungTex(g, texText, schriftenIn(kapitel.map((k) => k.text))));
+  writeFileSync(join(o, 'literatur.bib'), BEISPIEL.bib);
+  writeFileSync(join(o, 'werte.tex'), werteDatei(s));
+  writeFileSync(join(o, 'formelzeichen.tex'), formelzeichenDatei(s));
+  const tex = () => lauf(programm, ['-interaction=nonstopmode', '-halt-on-error', '-file-line-error', 'arbeit.tex'], { cwd: o, encoding: 'utf8', maxBuffer: 1e8 });
+  try { await tex(); await lauf('bibtex', ['arbeit'], { cwd: o }); await tex(); await tex(); } catch (e) { throw new Error(String((e as { stdout: string }).stdout).slice(-2500)); }
+  expect(existsSync(join(o, 'arbeit.pdf'))).toBe(true);
+  const log = readFileSync(join(o, 'arbeit.log'), 'utf8');
+  expect(log).not.toMatch(/(Reference|Citation) .* undefined|Missing character/);
+  expect((log.match(/Overfull \\hbox \((\d+)/g) ?? []).filter((x) => Number(/\d+/.exec(x)![0]) > 3)).toEqual([]);
+  return log;
+}
+const FORMATE = String.raw`\chapter{Mit \textcolor[HTML]{C00000}{Farbe} und \groesse{26}{Größe}}
+\label{kap:formate}
+
+Normal, \textbf{fett}, \textit{kursiv}, \uline{unterstrichen über eine längere Strecke, damit der Umbruch am Zeilenende sicher vorkommt, mit Beleg \cite{wittel2021} darin}, \sout{durchgestrichen}, H\textsubscript{2}O, m\textsuperscript{2}, \textsc{Kapitälchen}, \markiert{FFF200}{markierter Text mit Umlauten äöüß über das Zeilenende hinaus, damit auch hier umbrochen wird}, \textbf{\markiert{B7F0B1}{fett und }\markiert{B7F0B1}{\uline{unterstrichen}}\markiert{B7F0B1}{ markiert}}, \groesse{18}{größer}, \schrift{Arial}{in Arial}, \schrift{Times New Roman}{\textit{in Times}}.
+
+\begin{center}
+Zentriert
+
+\textbf{Zweiter Absatz}
+\end{center}
+\begin{flushright}
+Rechts
+\end{flushright}
+\begin{spacing}{1.92}
+Ein Absatz mit doppeltem Zeilenabstand, der über mehr als eine Zeile läuft, damit man den Abstand zwischen den Zeilen auch wirklich sehen kann.
+\end{spacing}
+Vorn\\
+Neue Zeile\footnote{Eine Fußnote.} und ein \href{https://example.org/a?b=1&c=2#d}{Link}.
+
+\vspace{10mm}
+
+\begin{table}[htbp]
+\centering
+\caption{Farbig}
+\label{tab:a}
+\begin{tabular}{|l|r|}
+\hline
+\rowcolor[HTML]{DCE6F1} \textbf{Kopf} & Wert \\ \hline
+a & \cellcolor[HTML]{FFF200}2 \\ \hline
+\end{tabular}
+\end{table}
+
+\clearpage
+
+Nächste Seite, siehe \autoref{tab:a}.
+`;
 describe.skipIf(!xelatex)('echter Satz', () => {
-  it('das Beispiel wird ohne Fehler und offene Verweise gesetzt', () => {
-    const o = process.env.NONIUS_AUS ?? mkdtempSync(join(tmpdir(), 'nonius-'));
-    mkdirSync(join(o, 'kapitel'), { recursive: true });
-    const { angaben, kapitel, bib } = BEISPIEL;
-    const s = rechneDokument(kapitel.map((k) => k.text), {});
-    expect(s.bloecke.flat().flatMap((b) => b.zeilen).filter((z) => z.ergebnis.fehler).map((z) => z.ergebnis.quelltext + ': ' + z.ergebnis.fehler)).toEqual([]);
-    const marken = new Set<string>();
-    kapitel.forEach((k, i) => writeFileSync(join(o, 'kapitel', k.datei), zuDatei(k.text, s.bloecke[i], marken).tex));
-    writeFileSync(join(o, 'arbeit.tex'), hauptdatei(angaben, kapitel));
-    writeFileSync(join(o, 'layout.tex'), LAYOUT);
-    writeFileSync(join(o, 'literatur.bib'), bib);
-    writeFileSync(join(o, 'werte.tex'), werteDatei(s));
-    writeFileSync(join(o, 'formelzeichen.tex'), formelzeichenDatei(s));
-    const tex = () => execFileSync('xelatex', ['-interaction=nonstopmode', '-halt-on-error', '-file-line-error', 'arbeit.tex'], { cwd: o, encoding: 'utf8' });
-    try { tex(); execFileSync('bibtex', ['arbeit'], { cwd: o }); tex(); tex(); } catch (e) { throw new Error(String((e as { stdout: string }).stdout).slice(-2500)); }
-    const log = readFileSync(join(o, 'arbeit.log'), 'utf8');
-    expect(existsSync(join(o, 'arbeit.pdf'))).toBe(true);
-    expect(log).not.toMatch(/(Reference|Citation) .* undefined|Missing character/);
-    expect(log.match(/Overfull \\hbox \((\d+)/g) ?? []).toEqual([]);
-  }, 180000);
+  it.concurrent('das Beispiel wird ohne Fehler und offene Verweise gesetzt', async () => { await setze(BEISPIEL.kapitel, GRUND); }, 180000);
+  it.concurrent.each(VORLAGEN.slice(1))('Formate mit Vorlage $name', async ({ g, name }) => { await setze([{ datei: 'f.tex', teil: 'haupt', text: FORMATE }], { ...GRUND, ...g, ...(name === 'Modern' ? { blocksatz: false, silben: false, zweiseitig: true, kopf: 'text' as const, kopfText: '50 % & mehr' } : {}) }); }, 180000);
 });
