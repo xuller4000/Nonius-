@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { fehlendeFelder, kurz, liesBib, neuerSchluessel, schreibBib } from '../src/literatur/bib';
-import { ausCsl, ausMarc, findeDoi, findeIsbn, isbnGueltig } from '../src/literatur/metadaten';
+import { ausCsl, ausMarc, findeDoi, sucheTitel, findeIsbn, isbnGueltig } from '../src/literatur/metadaten';
 
 describe('BibTeX', () => {
   const t = `@book{wittel, author = {Wittel, Herbert and M{\\"u}ller, A.}, title = "Roloff/Matek {M}aschinenelemente", year = 2021}\n\n@comment{x}\n\n@article{a1,\n  title={B},\n}\n`;
@@ -35,5 +35,14 @@ describe('Metadaten', () => {
   it('MARC21', () => {
     const x = '<datafield tag="100" ind1="1"><subfield code="a">Haibach, Erwin</subfield><subfield code="4">aut</subfield></datafield><datafield tag="245"><subfield code="a">Betriebsfestigkeit</subfield><subfield code="b">Verfahren und Daten zur Bauteilberechnung</subfield></datafield><datafield tag="250"><subfield code="a">3., korr. Aufl.</subfield></datafield><datafield tag="264"><subfield code="a">Berlin</subfield><subfield code="b">Springer</subfield><subfield code="c">[2006]</subfield></datafield>';
     expect(ausMarc(x)?.felder).toEqual({ author: 'Haibach, Erwin', title: 'Betriebsfestigkeit', subtitle: 'Verfahren und Daten zur Bauteilberechnung', edition: '3', publisher: 'Springer', location: 'Berlin', date: '2006' });
+  });
+});
+
+describe('Titelsuche bei Andrang', () => {
+  it('fragt noch einmal und gibt dann ehrlich auf', async () => {
+    let n = 0;
+    const gut = await sucheTitel('x', async () => (++n < 3 ? { status: 429, text: '' } : { status: 200, text: '{"message":{"items":[{"type":"book","title":["Wellen"]}]}}' }), 1);
+    expect(gut[0].felder.title).toBe('Wellen');
+    await expect(sucheTitel('x', async () => ({ status: 429, text: '' }), 1)).rejects.toThrow('ausgelastet');
   });
 });

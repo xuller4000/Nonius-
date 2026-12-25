@@ -205,7 +205,7 @@ export class Literatur {
         if ((doi || isbn || /^https?:/.test(t)) && r[0]) { zu(); this.bearbeite(r[0], true); return false; }
         aus.replaceChildren(...(r.length ? r.map((q) => h('button', { type: 'button', class: 'quelle', onclick: () => { zu(); this.bearbeite(q, true); } }, h('b', {}, kurz(q)), h('span', {}, titel(q)), h('small', {}, [ARTEN.find(([a]) => a === q.art)?.[1], q.felder.journaltitle ?? q.felder.publisher].filter(Boolean).join(' · '))))
           : [h('p', { class: 'nichts' }, 'Nichts gefunden. Leg den Eintrag von Hand an.')]));
-      } catch { if (n === nr) aus.replaceChildren(h('p', { class: 'nichts' }, 'Keine Verbindung. Du kannst den Eintrag von Hand anlegen.')); }
+      } catch (e) { if (n === nr) aus.replaceChildren(h('p', { class: 'nichts' }, `${/ausgelastet/.test(String(e)) ? 'Der Suchdienst ist gerade ausgelastet, probier es gleich noch einmal.' : 'Keine Verbindung.'} Du kannst den Eintrag auch von Hand anlegen.`)); }
       return false;
     };
     const zu = blatt('Quelle hinzufügen', [ein, aus, h('div', { class: 'reihe' }, h('button', { type: 'button', class: 'knopf', onclick: () => { zu(); void this.waehlePdf(); } }, 'PDF wählen …'), h('button', { type: 'button', class: 'knopf', onclick: () => { zu(); this.bearbeite({ schluessel: '', art: 'manual', felder: {} }, true); } }, 'Norm'), h('button', { type: 'button', class: 'knopf', onclick: () => { zu(); this.bearbeite({ schluessel: '', art: 'book', felder: {} }, true); } }, 'Von Hand'))],

@@ -3,6 +3,16 @@ import type { Quelle } from './bib';
 
 export type Holer = (url: string, accept?: string) => Promise<{ status: number; text: string }>;
 
+/** Crossref erlaubt eine Anfrage je Sekunde. Bei Andrang kurz warten und noch zweimal fragen. */
+const geduldig = (hole: Holer, pause = 1300): Holer => async (url, accept) => {
+  for (let i = 0; ; i++) {
+    const r = await hole(url, accept);
+    if (r.status !== 429 && r.status < 500) return r;
+    if (i === 2) throw new Error('ausgelastet');
+    await new Promise((f) => setTimeout(f, pause * (i + 1)));
+  }
+};
+
 export const findeDoi = (t: string) => /\b10\.\d{4,9}\/[^\s"<>{}|\\^`[\]]+/.exec(t)?.[0].replace(/[).,;:]+$/, '');
 export function findeIsbn(t: string): string | undefined {
   for (const m of t.matchAll(/(?:ISBN(?:-1[03])?:?\s*)?((?:97[89][-\s]?)?(?:\d[-\s]?){9}[\dXx])\b/g)) {
@@ -41,7 +51,7 @@ export function ausCsl(c: Csl): Quelle {
 }
 
 export async function ausDoi(doi: string, hole: Holer): Promise<Quelle | undefined> {
-  const r = await hole(`https://doi.org/${encodeURI(doi)}`, 'application/vnd.citationstyles.csl+json');
+  const r = await geduldig(hole)(`https://doi.org/${encodeURI(doi)}`, 'application/vnd.citationstyles.csl+json');
   if (r.status !== 200) return undefined;
   const q = ausCsl(JSON.parse(r.text) as Csl);
   q.felder.doi ??= doi;
@@ -77,8 +87,8 @@ export function ausMarc(xml: string): Quelle | undefined {
 }
 const entziffere = (s: string) => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&#x([0-9a-f]+);/gi, (_, x: string) => String.fromCodePoint(parseInt(x, 16))).replace(/&#(\d+);/g, (_, x: string) => String.fromCodePoint(+x)).replace(/&amp;/g, '&').normalize('NFC');
 
-export async function sucheTitel(t: string, hole: Holer): Promise<Quelle[]> {
-  const r = await hole(`https://api.crossref.org/works?rows=6&query.bibliographic=${encodeURIComponent(t)}`);
+export async function sucheTitel(t: string, hole: Holer, pause?: number): Promise<Quelle[]> {
+  const r = await geduldig(hole, pause)(`https://api.crossref.org/works?rows=6&query.bibliographic=${encodeURIComponent(t)}`);
   if (r.status !== 200) return [];
   const items = (JSON.parse(r.text) as { message: { items: Csl[] } }).message.items;
   return items.map(ausCsl).filter((q) => q.felder.title);
