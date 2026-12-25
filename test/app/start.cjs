@@ -28,7 +28,7 @@ exports.helfer = async (w) => {
   w.text = () => w.evaluate(() => window.__nonius.ed.view.state.doc.toString());
   w.tu = (b) => w.evaluate((x) => window.__nonius.tu(x), b);
   w.t = (s) => w.keyboard.type(s, { delay: 3 });
-  const TASTE = process.platform === 'darwin' ? { 'Control+End': 'Meta+ArrowDown', 'Control+Shift+ArrowLeft': 'Alt+Shift+ArrowLeft' } : {};
+  const TASTE = process.platform === 'darwin' ? { 'Control+z': 'Meta+z', 'Control+End': 'Meta+ArrowDown', 'Control+Shift+ArrowLeft': 'Alt+Shift+ArrowLeft' } : {};
   w.p = async (...k) => { for (const x of k) await w.keyboard.press(TASTE[x] ?? x); };
   w.foto = async (n) => { if (S) { await w.waitForTimeout(350); await w.screenshot({ path: path.join(S, `${n}.png`) }); } };
   return w;

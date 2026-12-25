@@ -25,6 +25,9 @@ jobs:
       - name: LaTeX mitgeben
         run: ./paket/tex.sh
       - name: Paket
+        # Sonst bleibt die App bei Pull Requests unsigniert und macOS nennt sie beschädigt.
+        # Es gibt hier kein Zertifikat zu schützen, signiert wird nur „ad hoc“.
+        env: { CSC_FOR_PULL_REQUEST: 'true' }
         run: npx electron-builder --mac --arm64 --publish never
       - name: Signatur und Dokumenttyp prüfen
         run: |
