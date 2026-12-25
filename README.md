@@ -14,6 +14,8 @@ LaTeX muss nicht installiert sein. Nonius bringt Tectonic samt Paketen mit und s
 
 **Schreiben und Formatieren.** Die Formatleiste kennt Formatvorlagen, Schriftart und Größe, Textfarbe und Markierung, Ausrichtung, Listen und Zeilenabstand. Unter „Gestaltung“ stellst du Schriften, Überschriften, Seitenränder, Kopf- und Fußzeile für die ganze Arbeit ein und siehst die Seite dabei. Inhalts-, Abbildungs- und Tabellenverzeichnis entstehen von selbst, ein Klick auf einen Eintrag springt in den Text.
 
+Text aus Word, Pages oder dem Browser bringt beim Einsetzen Überschriften, Listen, Tabellen, Links und Farben mit. Schrift und Größe kommen aus der eigenen Arbeit.
+
 **Rechnen.** `F := 12 kN` legt eine Größe an, `σ := F/A = MPa` rechnet und zeigt Formel, eingesetzte Zahlen und Ergebnis. Einheiten werden geprüft. Werte lassen sich im Text einsetzen und ändern sich mit, wenn sich die Eingabe ändert. Es gibt Matrizen, Gleichungslöser, Ableitung, Integral, Nachweise mit „erfüllt“ und Diagramme.
 
 **Belegen.** Ein PDF ins Fenster ziehen, die Stelle markieren, „Zitieren“ klicken. Das Zitat kennt danach seine Stelle, ein Klick darauf öffnet das PDF genau dort. Mit `@` durchsuchst du im Text alle Quellen, auch den Inhalt der PDFs. Angaben zu Büchern und Aufsätzen holt Nonius über DOI oder ISBN; dabei geht nur diese Nummer ins Netz.

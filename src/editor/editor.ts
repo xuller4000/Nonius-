@@ -10,8 +10,9 @@ import { GRIECHISCHE_NAMEN, normName } from '../rechnen/baum';
 import { EINHEITEN } from '../rechnen/einheiten';
 import { wertAnzeige } from '../rechnen/satz';
 import { blockAn, inFormel } from './befehle';
+import { ausHtml, ausText, istLatex } from './einfuegen';
 import { darstellung, setzeFokus } from './darstellung';
-import { formatschutz, loescheZeichen, neuerAbsatz, schalteFormat, verbinde, zeilenumbruch } from './formatieren';
+import { formatschutz, istText, loescheZeichen, neuerAbsatz, schalteFormat, verbinde, zeilenumbruch } from './formatieren';
 import { kontext, neuerStand, type Kontext } from './kontext';
 
 export interface Rufe {
@@ -20,6 +21,7 @@ export interface Rufe {
   zitat: (v: EditorView, zeichen: boolean) => void;
   verweis: (v: EditorView, zeichen: boolean) => void;
   dateien: (d: File[], v: EditorView) => void;
+  freieMarke: (m: string) => string;
 }
 
 function vorschlaege(k: Kontext) {
@@ -184,10 +186,26 @@ export class Editor {
       EditorState.phrases.of({ Find: 'Suchen', Replace: 'Ersetzen', next: 'Weiter', previous: 'Zurück', all: 'Alle', 'match case': 'Groß/klein', 'by word': 'Ganzes Wort', regexp: 'Muster', replace: 'Ersetzen', 'replace all': 'Alle ersetzen', close: 'Schließen', 'current match': 'Treffer', 'replaced $ matches': '$ ersetzt', 'on line': 'in Zeile' }),
       EditorView.domEventHandlers({
         drop: (e, v) => { const d = dateien(e.dataTransfer); if (!d.length) return false; e.preventDefault(); const p = v.posAtCoords({ x: e.clientX, y: e.clientY }); if (p !== null) v.dispatch({ selection: { anchor: p } }); this.rufe.dateien(d, v); return true; },
-        paste: (e, v) => { const d = dateien(e.clipboardData); if (!d.length || e.clipboardData?.types.includes('text/plain')) return false; e.preventDefault(); this.rufe.dateien(d, v); return true; },
+        paste: (e, v) => {
+          const c = e.clipboardData, d = dateien(c);
+          if (!c) return false;
+          if (d.length && !c.types.includes('text/plain')) { e.preventDefault(); this.rufe.dateien(d, v); return true; }
+          const text = c.getData('text/plain'), html = c.getData('text/html');
+          if (blockAn(v) || inFormel(v) || istLatex(text)) return false;
+          const tex = (html && ausHtml(html, this.rufe.freieMarke)) || ausText(text);
+          if (!tex) return false;
+          e.preventDefault();
+          if (!v.state.selection.main.empty) v.dispatch(v.state.replaceSelection(''));
+          const p = v.state.selection.main.head, l = v.state.doc.lineAt(p);
+          if (!tex.includes('\n')) { v.dispatch({ changes: { from: p, insert: tex }, selection: { anchor: p + tex.length }, userEvent: 'input.paste', scrollIntoView: true }); return true; }
+          // Mehrere Absätze: in eine leere Zeile direkt, sonst hinter den Absatz. In Listen und Umgebungen als ein Absatz.
+          if (!istText(v.state, l.number) || /^\s*\\(item|begin|end)\b/.test(l.text)) { const eins = /\\(begin|section|subsection)/.test(tex) ? ausText(text).replace(/\n+/g, ' ') : tex.replace(/\n+/g, ' '); v.dispatch({ changes: { from: p, insert: eins }, selection: { anchor: p + eins.length }, userEvent: 'input.paste', scrollIntoView: true }); return true; }
+          const leer = !l.text.trim(), vor = leer ? '' : '\n\n', von = leer ? l.from : l.to;
+          const danach = v.state.doc.sliceString(l.to, l.to + 2), nach = !danach || danach === '\n\n' ? '' : '\n';
+          v.dispatch({ changes: { from: von, to: l.to, insert: vor + tex + nach }, selection: { anchor: von + vor.length + tex.length }, userEvent: 'input.paste', scrollIntoView: true });
+          return true;
+        },
       }),
-      // Eingefügter Text aus Word oder PDF: Sonderzeichen entschärfen
-      EditorView.clipboardInputFilter.of((t, s) => (/\\|\$|%</.test(t) || findeInBlock(s) ? t : t.replace(/[%&#_]/g, '\\$&').replace(/\^/g, '\\^{}'))),
     ];
   }
   private erweiterungen: Extension;
@@ -206,8 +224,3 @@ export class Editor {
   }
   suche() { openSearchPanel(this.view); }
 }
-const findeInBlock = (s: EditorState) => {
-  const p = s.selection.main.head;
-  const t = s.sliceDoc(0, p);
-  return t.lastIndexOf(AUF) > t.lastIndexOf(ZU);
-};

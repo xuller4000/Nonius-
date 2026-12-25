@@ -76,3 +76,63 @@ test('Rechnung und Tabelle', { timeout: 60000 }, async (t) => {
   await w.waitForSelector('.pdf-blatt canvas', { timeout: 30000 });
   assert.deepEqual(x.fehler, []);
 });
+
+test('Einfügen aus Word, Web und PDF', { timeout: 60000 }, async (t) => {
+  const x = await starte();
+  t.after(() => ende(x));
+  const w = await arbeit(x, 'Neue Arbeit');
+  const klebe = (text, html) => w.evaluate(([h, p]) => { const d = new DataTransfer(); if (h) d.setData('text/html', h); d.setData('text/plain', p); document.querySelector('.cm-content').dispatchEvent(new ClipboardEvent('paste', { clipboardData: d, bubbles: true, cancelable: true })); }, [html, text]);
+  const rest = async () => (await w.text()).replace(/^[\s\S]*?\\label\{kap:einleitung\}\n+/, '');
+  await w.click('.cm-content'); await w.p('Control+End'); await w.t('Start');
+  await klebe('Kosten 5 % & 3 $ für A_1 {x} \\ ~');
+  assert.equal(await rest(), 'StartKosten 5 \\% \\& 3 \\$ für A\\_1 \\{x\\} \\textbackslash{} \\textasciitilde{}');
+  await w.p('Control+z');
+  await klebe('Die Festig-\nkeit wurde aus der\nTabelle bestimmt.\nNeuer Satz.');
+  assert.equal(await rest(), 'Start\n\nDie Festigkeit wurde aus der Tabelle bestimmt.\n\nNeuer Satz.');
+  await w.p('Control+z');
+  await klebe('\\textbf{schon} LaTeX $a^2$');
+  assert.equal(await rest(), 'Start\\textbf{schon} LaTeX $a^2$');
+  await w.p('Control+z', 'Enter');
+  await klebe('egal', `<html><body><!--StartFragment--><h2>Aufbau</h2><p class="MsoNormal" style="color:black">Aus <b>Word</b> mit <i>kursiv</i> &amp;
+    <span style="color:#C00000;font-weight:bold">rot</span>, <span style="background:yellow;mso-highlight:yellow">gelb</span>, m<sup>2</sup> 5 %.<o:p></o:p></p>
+    <p class="MsoListParagraph" style="mso-list:l0 level1 lfo1"><span style="mso-list:Ignore">·<span>   </span></span>eins</p><p class="MsoListParagraph" style="mso-list:l0 level2 lfo1"><span style="mso-list:Ignore">o  </span>tief</p>
+    <h3>Unter</h3><ol><li><p>erst</p></li><li>zweit</li></ol>
+    <table><tr><td><p><b>Teil</b></p></td><td>Wert</td></tr><tr><td>A</td><td>2,5</td></tr></table><p>Siehe <a href="https://example.org/a%20b">hier</a>.</p></body></html>`);
+  assert.equal(await rest(), String.raw`Start
+
+\section{Aufbau}
+
+Aus \textbf{Word} mit \textit{kursiv} \& \textcolor[HTML]{C00000}{\textbf{rot}}, \markiert{FFFF00}{gelb}, m\textsuperscript{2} 5 \%.
+
+\begin{itemize}
+\item eins
+\begin{itemize}
+\item tief
+\end{itemize}
+\end{itemize}
+
+\subsection{Unter}
+
+\begin{enumerate}
+\item erst
+\item zweit
+\end{enumerate}
+
+\begin{table}[htbp]
+\centering
+\caption{}
+\label{tab:tabelle}
+\begin{tabular}{lr}
+\toprule
+\textbf{Teil} & Wert \\
+\midrule
+A & 2,5 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Siehe \href{https://example.org/a\%20b}{hier}.`);
+  await w.foto('word');
+  await w.tu('pdf'); await w.waitForSelector('.pdf-blatt canvas', { timeout: 30000 });
+  assert.deepEqual(x.fehler, []);
+});

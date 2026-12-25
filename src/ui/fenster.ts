@@ -79,6 +79,7 @@ export async function fenster(app: HTMLElement) {
     cursor: (v) => cursor(v),
     zitat: (v, zeichen) => zitat(v, zeichen), verweis: (v, zeichen) => verweis(v, zeichen),
     dateien: (d) => void nimmDateien(d),
+    freieMarke: (m) => freieMarke(m),
   });
   const rechenleiste = new Rechenleiste(() => ed.view, (c) => { const n = griechischAscii(c); return n && `\\${n}`; });
   const formatleiste = new Formatleiste(a, () => ed.view, (b) => tu(b));
