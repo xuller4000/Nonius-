@@ -7,7 +7,8 @@ import { describe, expect, it } from 'vitest';
 import { ausDatei, formelzeichenDatei, rechneDokument, werteDatei, wertAn, zuDatei } from '../src/dokument/format';
 import { setze as satz } from '../electron/satz.cjs';
 import { hauptdatei, LAYOUT, LEERE_ANGABEN } from '../src/dokument/vorlage';
-import { GRUND, gestaltungTex, SCHRIFTEN, schriftenIn, VORLAGEN, type Gestaltung } from '../src/dokument/gestaltung';
+import { ergaenze, GRUND, gestaltungTex, SCHRIFTEN, schriftenIn, VORLAGEN, type Gestaltung } from '../src/dokument/gestaltung';
+import { liesBib, normNummern } from '../src/literatur/bib';
 import { texText } from '../src/rechnen/satz';
 import { BEISPIEL } from '../src/dokument/beispiel';
 
@@ -56,7 +57,7 @@ async function setze(kapitel: { datei: string; text: string; teil: 'vorspann' | 
   expect(s.bloecke.flat().flatMap((b) => b.zeilen).filter((z) => z.ergebnis.fehler).map((z) => z.ergebnis.quelltext + ': ' + z.ergebnis.fehler)).toEqual([]);
   const marken = new Set<string>();
   kapitel.forEach((k, i) => writeFileSync(join(o, 'kapitel', k.datei), zuDatei(k.text, s.bloecke[i], marken).tex));
-  writeFileSync(join(o, 'arbeit.tex'), hauptdatei(angaben, kapitel));
+  writeFileSync(join(o, 'arbeit.tex'), hauptdatei(angaben, kapitel, undefined, normNummern(liesBib(BEISPIEL.bib))));
   writeFileSync(join(o, 'layout.tex'), LAYOUT);
   writeFileSync(join(o, 'gestaltung.tex'), gestaltungTex(g, texText, schriftenIn(kapitel.map((k) => k.text))));
   writeFileSync(join(o, 'literatur.bib'), BEISPIEL.bib);
@@ -123,6 +124,19 @@ describe.skipIf(!xelatex)('echter Satz', () => {
     const text = '\\chapter{Schriften}\n\\label{kap:s}\n\nBeleg \\cite[S.~3]{wittel2021}.\n\n'
       + [...new Set(SCHRIFTEN.map((s) => s.ersatz))].map((e) => (/^(lm|texgyre)/.test(e) ? ['regular', 'bold', 'italic', 'bolditalic'].map((x) => `${e}${x}.otf`) : ['Regular', 'Bold', 'Italic', 'BoldItalic'].map((x) => `${e}${x}.ttf`)).map((d) => `{\\fontspec{${d}}Schrift}`).join(' ')).join('\n\n')
       + '\n\n\\begin{flushleft}\n' + [6, 8, 9, 10, 12, 14, 17, 20, 25].map((p) => `\\groesse{${p}}{Text \\textbf{fett} \\textit{kursiv \\textbf{beides}} \\textsc{Kapital} \\texttt{fest}} \\groesse{${p}}{$a_{b_c}^{2}\\sum\\int\\sqrt{x}\\,\\mathbf{A}\\,\\mathbb{R}\\,\\mathcal{L}\\,\\Delta$}`).join('\n\n') + '\n\\end{flushleft}\n';
-    for (const z of ['numerisch', 'autorjahr'] as const) await setze([{ datei: 's.tex', teil: 'haupt', text }], GRUND, { ...BEISPIEL.angaben, zitierstil: z });
+    for (const z of ['numerisch', 'autorjahr', 'kuerzel', 'fussnote'] as const) await setze([{ datei: 's.tex', teil: 'haupt', text }], GRUND, { ...BEISPIEL.angaben, zitierstil: z });
   }, 300000);
+  const VIEL: Partial<Gestaltung> = {
+    kopfzeile: ['{Hochschule}\n{Unternehmen}', '', '{Kapitel}'], fusszeile: ['{Name}, {Titel}', '', 'Seite {Seite} von {Seiten}'], fussLinie: true, ersteSeite: 'voll', vorspannZahlen: 'roman', hauptNeu: false,
+    zweiseitig: true, bindung: 5, kapitelRechts: true, verweisKurz: true, zaehlung: 'durch', linkFarbe: '1F4E79', beschriftungKurz: true, beschriftungTrenner: 'period', beschriftungKursiv: true, beschriftungLinks: true, fussnotenDurch: true, notizen: true,
+  };
+  const ANGABEN = { ...BEISPIEL.angaben, rueckverweise: true, internetGetrennt: true, literaturTitel: 'Quellen & Normen', erklaerungText: 'Erster Absatz.\nZweiter Absatz mit 100 %.', hilfsmittel: 'DeepL für Übersetzungen', titelMitte: true, abkuerzungen: [{ kurz: 'FEM', lang: 'Finite-Elemente-Methode' }, { kurz: 'CAD', lang: 'Computer-Aided Design' }] };
+  const VERWEISE = '\\chapter{Verweise}\n\\label{kap:v}\n\n\\section{Eins}\n\\label{kap:eins}\n\nText\\notiz{Hier noch 3 \\% prüfen} mit \\cite[vgl.][S.~3]{wittel2021}, \\textcite[S.~5]{wittel2021} und \\cite{wittel2021}. Siehe \\autoref{kap:v} auf Seite~\\pageref{kap:v}, \\nameref{kap:eins}, \\ref{kap:eins}.\n';
+  it.concurrent.each([['fussnote', 'rund', 'name'], ['autorjahr', 'eckig', 'jahr'], ['autorjahr', 'rund', 'name'], ['kuerzel', 'rund', 'name'], ['numerisch', 'rund', 'zitat']] as const)('Kopf, Fuß, Quellen und Verweise mit %s, %s, %s', async (zitierstil, zitatKlammer, sortierung) => {
+    await setze([...BEISPIEL.kapitel, { datei: 'v.tex', teil: 'anhang', text: VERWEISE }], { ...GRUND, ...VIEL }, { ...ANGABEN, zitierstil, zitatKlammer, sortierung });
+  }, 180000);
+  it('übersetzt die Kopfzeile aus Fassung 1.0', () => {
+    const { kopfzeile: _k, fusszeile: _f, ...alt } = GRUND;
+    expect(ergaenze({ ...alt, kopf: 'text', kopfText: 'Entwurf', seitenzahl: 'unten-mitte' })).toMatchObject({ kopfzeile: ['Entwurf', '', ''], fusszeile: ['', '{Seite}', ''] });
+  });
 });

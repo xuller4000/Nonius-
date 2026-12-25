@@ -2,21 +2,23 @@
 import { redo, undo } from '@codemirror/commands';
 import type { EditorView } from '@codemirror/view';
 import { Arbeit, type Gemerkt } from '../arbeit';
-import type { Angaben, Teil } from '../dokument/vorlage';
+import type { Teil } from '../dokument/vorlage';
 import * as B from '../editor/befehle';
 import { bilderNeu } from '../editor/darstellung';
 import { Editor } from '../editor/editor';
-import { seiteAn, type Beschriftung, type Seitenrufe } from '../editor/seiten';
+import { seiteAn, type Seitenrufe } from '../editor/seiten';
 import { formatiere, OHNE, schalteFormat, setzeAusrichtung } from '../editor/formatieren';
 import { klartext } from '../editor/zeichen';
+import { maskiere } from '../editor/einfuegen';
 import type { Kontext } from '../editor/kontext';
 import { kurz, titel } from '../literatur/bib';
 import { asciiName, griechischAscii } from '../rechnen/baum';
 import { wertAnzeige } from '../rechnen/satz';
 import type { SatzErgebnis } from '../fenster';
-import { aufsatz, blatt, feld, h, icon, knopf, melde, menue, schalter, segmente, verzoegert } from './h';
+import { aufsatz, blatt, feld, h, icon, knopf, melde, menue, verzoegert } from './h';
 import { Formatleiste } from './formatleiste';
-import { gestalteEditor, gestaltungsblatt, Verzeichnis } from './gestaltung';
+import { angabenblatt } from './angaben';
+import { einsetzen, gestalteEditor, gestaltungsblatt, heute, Verzeichnis, type Werte } from './gestaltung';
 import { Literatur } from './literatur';
 import { Modelle } from './modelle';
 import { palette, passt, type Treffer } from './palette';
@@ -75,7 +77,8 @@ export async function fenster(app: HTMLElement) {
       const z = wm ? { kapitel: +wm[1], pos: +wm[2] } : a.ziele.find((x) => x.marke === marke);
       if (z) geheZu(z.kapitel, z.pos);
     },
-    neuesBild: () => tu('bild'),
+    neuesBild: () => tu('bild'), tu: (b: string) => tu(b),
+    frageText: (t: string, wert0: string, platz: string, wenn: (x: string) => void) => { const f = feld(t, wert0, { breit: true, platz }); blatt(t, [f], [{ text: 'Abbrechen' }, { text: 'Übernehmen', art: 'haupt', an: () => { const x = f.querySelector('input')!.value.trim(); setTimeout(() => wenn(x), 160); } }]); },
   };
   const ed: Editor = new Editor(blattDom, kon, {
     geaendert: (t) => { a.setzeText(datei, t); },
@@ -120,7 +123,7 @@ export async function fenster(app: HTMLElement) {
     }
     return mod;
   };
-  const verz = new Verzeichnis(a, (k, p) => geheZu(k, p), () => tu('gestaltung'));
+  const verz = new Verzeichnis(a, (k, p) => geheZu(k, p), () => tu('gestaltung'), () => tu('abkuerzungen'));
   function ansicht(x: Gemerkt['ansicht']) {
     m.ansicht = x;
     a.merke({ ansicht: x });
@@ -309,7 +312,9 @@ export async function fenster(app: HTMLElement) {
       const erstes = !letzter?.ok;
       letzter = r;
       satzStatus.className = 'satz-status';
+      a.merke({ satz: { toc: r.toc ?? '', marken: r.marken ?? {} } });
       verz.liesSeiten(r.toc ?? '');
+      ed.auffrischen();
       if (m.seiten) ed.vermesse();
       await pdf.lade(r.pdf);
       if (erstes) setTimeout(zeigeImPdf, 250);
@@ -338,16 +343,6 @@ export async function fenster(app: HTMLElement) {
   });
 
   // ---------- Blätter ----------
-  function angaben() {
-    const n: Angaben = { ...a.kopf.angaben };
-    const f = (name: string, k: keyof Angaben, platz = '', breit = false) => feld(name, String(n[k]), { platz, breit, an: (v) => { (n[k] as string) = v; } });
-    const s = (name: string, k: 'abbildungen' | 'tabellen' | 'formelzeichen' | 'sperrvermerk' | 'erklaerung') => schalter(name, n[k], (v) => { n[k] = v; });
-    blatt('Angaben zur Arbeit', [h('div', { class: 'felder' },
-      f('Titel', 'titel', '', true), f('Untertitel', 'untertitel', '', true), f('Art der Arbeit', 'art'), f('Abgabe', 'abgabe', '15. Juli 2027'), f('Name', 'autor'), f('Matrikelnummer', 'matrikel'), f('Studiengang', 'studiengang'), f('Fakultät', 'fakultaet'), f('Hochschule', 'hochschule'), f('Unternehmen', 'firma'), f('Prüfer oder Prüferin', 'pruefer'), f('Betreuung', 'betreuer')),
-    h('h3', {}, 'In die Arbeit aufnehmen'), h('div', { class: 'schalter-liste' }, s('Abbildungsverzeichnis', 'abbildungen'), s('Tabellenverzeichnis', 'tabellen'), s('Formelzeichen aus den Rechnungen', 'formelzeichen'), s('Sperrvermerk', 'sperrvermerk'), s('Eidesstattliche Erklärung', 'erklaerung')),
-    h('h3', {}, 'Zitierweise'), segmente([['numerisch', 'Nummern [1]'], ['autorjahr', 'Autor und Jahr']], n.zitierstil, (v) => { n.zitierstil = v; })],
-    [{ text: 'Abbrechen' }, { text: 'Übernehmen', art: 'haupt', an: () => { a.kopf.angaben = n; a.angabenGeaendert(); } }], true);
-  }
   async function verlauf() {
     const v = await window.nonius.verlauf();
     const GRUND: Record<string, string> = { PDF: 'PDF erzeugt', Sichern: 'Gesichert', Schliessen: 'Geschlossen', 'vor dem Zurueckholen': 'Vor dem Zurückholen' };
@@ -361,7 +356,7 @@ export async function fenster(app: HTMLElement) {
       h('p', { class: 'tipp' }, 'Dateien einfach ins Fenster ziehen: Bilder, PDFs, STEP, CSV und BibTeX.')], [{ text: 'Schließen', art: 'haupt' }], true);
   }
   function umfang() {
-    const z = (t: string) => t.replace(/\\(?:textcolor\[HTML\]|markiert|groesse|schrift|href)\{[^}]*\}/g, '').replace(/%<rechnung>[\s\S]*?%<\/rechnung>/g, ' ').replace(/\\begin\{(figure|table|equation|align|gather)\*?\}[\s\S]*?\\end\{\1\*?\}/g, ' ').replace(/\\(?:cite|autoref|ref|eqref|label|wert)(?:\[[^\]]*\])?\{[^}]*\}/g, ' x ').replace(/\\[a-zA-Z]+\*?/g, ' ').replace(/[{}$\\]/g, ' ').match(/[\p{L}\d][\p{L}\d'’.-]*/gu)?.length ?? 0;
+    const z = (t: string) => t.replace(/\\notiz\{(?:[^{}]|\{[^{}]*\})*\}/g, '').replace(/\\(?:textcolor\[HTML\]|markiert|groesse|schrift|href)\{[^}]*\}/g, '').replace(/%<rechnung>[\s\S]*?%<\/rechnung>/g, ' ').replace(/\\begin\{(figure|table|equation|align|gather)\*?\}[\s\S]*?\\end\{\1\*?\}/g, ' ').replace(/\\(?:(?:text)?cite|autoref|pageref|nameref|ref|eqref|label|wert)(?:\[[^\]]*\])*\{[^}]*\}/g, ' x ').replace(/\\[a-zA-Z]+\*?/g, ' ').replace(/[{}$\\]/g, ' ').match(/[\p{L}\d][\p{L}\d'’.-]*/gu)?.length ?? 0;
     return { alle: a.kopf.kapitel.reduce((s, _, i) => s + z(a.textVon(i)), 0), hier: z(a.texte.get(datei) ?? '') };
   }
   let woerterZahl = '';
@@ -380,14 +375,17 @@ export async function fenster(app: HTMLElement) {
     return a.kopf.kapitel[i]?.teil === 'haupt' && !a.kopf.kapitel.slice(0, i).some((k) => k.teil === 'haupt') ? String(n) : '';
   };
   const seitenrufe: Seitenrufe = {
-    mass: () => { const g = a.kopf.gestaltung; return { mm: blattMm, oben: g.oben, unten: g.unten, links: g.links }; },
-    beschriftung: (n) => {
-      const g = a.kopf.gestaltung, zahl = seitenzahl(n), i = a.kopf.kapitel.findIndex((k) => k.datei === datei), kap = a.gliederung.find((x) => x.kapitel === i && x.ebene === 0);
-      const aussen = g.zweiseitig && Number(zahl) % 2 === 0 ? 'links' : 'rechts';
-      const ort = ({ 'unten-aussen': `unten-${aussen}`, 'unten-mitte': 'unten-mitte', 'oben-aussen': `oben-${aussen}`, keine: '' } as const)[g.seitenzahl] as Beschriftung['ort'];
-      // Die erste Seite eines Kapitels hat keine Kopfzeile, so macht es auch das PDF
-      const kopf = n === 1 ? '' : { kapitel: kap ? `${kap.nr ? `${kap.nr}  ` : ''}${klartext(kap.titel)}` : '', titel: a.kopf.angaben.titel, text: g.kopfText, keine: '' }[g.kopf];
-      return { kopf, zahl, ort, linie: n > 1 && g.kopfLinie && g.kopf !== 'keine' };
+    mass: () => { const g = a.kopf.gestaltung; return { mm: blattMm, oben: g.oben, unten: g.unten, links: g.links + g.bindung }; },
+    bearbeite: () => tu('kopf-fuss'),
+    beschriftung: (n, ende) => {
+      const g = a.kopf.gestaltung, an = a.kopf.angaben, zahl = seitenzahl(n), i = a.indexVon(datei), kap = a.gliederung.find((x) => x.kapitel === i && x.ebene === 0);
+      const name = (x?: { nr: string; titel: string }) => (x ? `${x.nr ? `${x.nr}  ` : ''}${klartext(x.titel)}` : '');
+      const w: Werte = { Seite: zahl, Seiten: a.seiteVon('LastPage') ?? '…', Kapitel: name(kap), Abschnitt: name(a.gliederung.filter((x) => x.kapitel === i && x.ebene === 1 && x.pos < ende).at(-1)), Titel: an.titel, Name: an.autor, Art: an.art, Hochschule: an.hochschule, Unternehmen: an.firma, Matrikelnummer: an.matrikel, Abgabe: an.abgabe, Datum: heute() };
+      // Auf geraden Seiten liegt innen rechts
+      const gerade = g.zweiseitig && Number(zahl || n) % 2 === 0;
+      const teil = (z: string[], fuss: boolean) => { const t = z.map((x) => (n > 1 || g.ersteSeite === 'voll' || (g.ersteSeite === 'fuss' && (fuss || x.includes('{Seite}'))) ? einsetzen(x, w) : '')); return gerade ? t.reverse() : t; };
+      const kopf = teil(g.kopfzeile, false), fuss = teil(g.fusszeile, true);
+      return { kopf, fuss, kopfLinie: g.kopfLinie && g.kopfzeile.some(Boolean) && (n > 1 || g.ersteSeite === 'voll'), fussLinie: g.fussLinie && g.fusszeile.some(Boolean) && (n > 1 || g.ersteSeite !== 'leer') };
     },
   };
   let blattMm = 3.78;
@@ -397,12 +395,13 @@ export async function fenster(app: HTMLElement) {
     if (!m.seiten) { for (const n of ['--schrift', '--text-zeile', '--mm', '--links', '--rechts', '--oben', '--unten']) s.removeProperty(n); return; }
     const breite = textAnsicht.clientWidth;
     if (!breite) return;
-    const punkt = 96 / 72.27, k = Math.min(m.schrift / (g.groesse * punkt), (breite - 44) / (210 * 96 / 25.4));
+    const punkt = 96 / 72.27, k = Math.min(m.schrift / (g.groesse * punkt), (breite - 44) / (210 * 96 / 25.4)), kopfAb = Math.min(6, g.oben * 0.3);
     blattMm = Math.round(96 / 25.4 * k * 1000) / 1000;
     s.setProperty('--schrift', `${(g.groesse * punkt * k).toFixed(3)}px`);
     s.setProperty('--text-zeile', (({ 10: 1.2, 11: 1.242, 12: 1.213 } as Record<number, number>)[g.groesse] ?? 1.2) * g.zeile * 0.958 + '');
     s.setProperty('--mm', `${blattMm}px`);
-    for (const n of ['links', 'rechts', 'oben', 'unten'] as const) s.setProperty(`--${n}`, `${g[n] * blattMm}px`);
+    for (const n of ['links', 'rechts', 'oben', 'unten'] as const) s.setProperty(`--${n}`, `${(g[n] + (n === 'links' ? g.bindung : 0)) * blattMm}px`);
+    s.setProperty('--kopf-groesse', `${(g.kopfGroesse * punkt * k).toFixed(2)}px`); s.setProperty('--kopf-stil', g.kopfKursiv ? 'italic' : 'normal'); s.setProperty('--kopf-abstand', `${kopfAb * blattMm}px`);
   };
   const stelleSeiten = () => {
     textAnsicht.classList.toggle('seiten', m.seiten);
@@ -433,7 +432,11 @@ export async function fenster(app: HTMLElement) {
       case 'jetzt-sichern': (document.activeElement as HTMLElement | null)?.blur(); void a.sichere().then(() => window.nonius.gesichert()); break;
       case 'sichern': void a.sichere().then(() => window.nonius.befehl('sichern')); break;
       case 'sichern-unter': void a.sichere().then(() => window.nonius.befehl('sichern-unter')); break;
-      case 'angaben': angaben(); break;
+      case 'angaben': angabenblatt(a); break;
+      case 'abkuerzungen': angabenblatt(a, 'abk'); break;
+      case 'quellenstil': angabenblatt(a, 'quellen'); break;
+      case 'kopf-fuss': gestaltungsblatt(a, 'kopf'); break;
+      case 'verweisstil': gestaltungsblatt(a, 'bilder'); break;
       case 'verlauf': void verlauf(); break;
       case 'hilfe': hilfe(); break;
       case 'palette': alles(); break;
@@ -451,8 +454,9 @@ export async function fenster(app: HTMLElement) {
       case 'seiten': m.seiten = !m.seiten; a.merke({}); if (m.ansicht !== 'text') ansicht('text'); stelleSeiten(); break;
       case 'gestaltung': gestaltungsblatt(a); break;
       case 'formatleiste': m.formatleiste = !m.formatleiste; a.merke({}); textAnsicht.classList.toggle('ohne-format', !m.formatleiste); ed.view.requestMeasure(); break;
-      case 'mehr': menue(leiste.querySelector('[data-befehl=mehr] .taste')!, [{ text: 'Fußnote', an: () => tu('fussnote') }, { text: 'Link …', an: () => tu('link') }, '-', { text: 'Seitenumbruch', kuerzel: '⇧⌘↩', an: () => tu('umbruch') }, { text: 'Leerraum', an: () => tu('leerraum') }, '-', { text: 'Nummerierte Liste', zeichen: 'nummern', an: () => tu('nummern') }, { text: 'Neues Kapitel …', zeichen: 'kapitel', kuerzel: '⇧⌘N', an: () => tu('kapitel') }]); break;
+      case 'mehr': menue(leiste.querySelector('[data-befehl=mehr] .taste')!, [{ text: 'Fußnote', an: () => tu('fussnote') }, { text: 'Link …', an: () => tu('link') }, { text: 'Notiz an dich …', kuerzel: '⌥⌘K', an: () => tu('notiz') }, '-', { text: 'Kopf- und Fußzeile …', an: () => tu('kopf-fuss') }, { text: 'Seitenumbruch', kuerzel: '⇧⌘↩', an: () => tu('umbruch') }, { text: 'Leerraum', an: () => tu('leerraum') }, '-', { text: 'Nummerierte Liste', zeichen: 'nummern', an: () => tu('nummern') }, { text: 'Neues Kapitel …', zeichen: 'kapitel', kuerzel: '⇧⌘N', an: () => tu('kapitel') }]); break;
       case 'fussnote': imText((v) => { if (!B.blockAn(v)) text1('Fußnote', 'Text der Fußnote', '', (t) => B.fuegeEin(v, `\\footnote{${t}}`)); }); break;
+      case 'notiz': imText((v) => { if (!B.blockAn(v)) kon.frageText('Notiz', '', 'Nur für dich, steht nicht im PDF', (t) => { if (t) B.fuegeEin(v, `\\notiz{${maskiere(t)}}`); }); }); break;
       case 'link': imText((v) => { if (!B.blockAn(v)) link(v); }); break;
       case 'umbruch': imText((v) => B.fuegeBlockEin(v, '\\clearpage\n\n§')); break;
       case 'leerraum': imText((v) => B.fuegeBlockEin(v, '\\vspace{10mm}\n\n§')); break;
@@ -504,12 +508,13 @@ export async function fenster(app: HTMLElement) {
   a.bei('quellen', () => ed.auffrischen());
   a.bei('modelle', () => { ed.auffrischen(); zeichneGliederung(); });
   a.bei('gestaltung', () => { gestalteEditor(rumpf, a.kopf.gestaltung); passeBlattAn(); ed.auffrischen(); ed.vermesse(); formatleiste.zeige(); });
-  a.bei('angaben', () => { fassung++; spaeterSetzen(); });
+  a.bei('angaben', () => { fassung++; ed.vermesse(); spaeterSetzen(); });
   a.bei('sicherung', () => { zustand.textContent = entwurf ? 'Noch nicht gesichert' : a.ungesichert ? 'Bearbeitet' : 'Gesichert'; });
   const umfangSpaeter = verzoegert(zeigeUmfang, 400);
 
   gestalteEditor(rumpf, a.kopf.gestaltung);
   textAnsicht.classList.toggle('ohne-format', !m.formatleiste);
+  verz.liesSeiten(m.satz?.toc ?? '');
   stelleSeiten();
   schrift();
   rumpf.classList.toggle('ohne-seite', !m.seitenleiste);

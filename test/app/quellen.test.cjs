@@ -27,7 +27,7 @@ test('Quelle aus PDF mit Belegstelle', { timeout: 60000 }, async (t) => {
   await w.p('End'); await w.t(' '); await w.t('@'); await w.t('kerbwirkungszahl');
   await w.waitForSelector('.treffer mark'); await w.foto('zitat-suche');
   await w.p('Escape');
-  await w.click('.chip.zitat');
+  await w.click('.chip.zitat'); await w.click('.menue button:has-text("Belegstelle öffnen")');
   await w.waitForSelector('.pdf-marken i'); await w.foto('belegstelle');
   await w.tu('ansicht-pruefen'); await w.waitForSelector('.befund'); await w.foto('pruefen');
   assert.deepEqual(x.fehler.filter((f) => !/Failed to load|net::/.test(f)), []);

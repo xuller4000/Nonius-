@@ -31,6 +31,12 @@ export const feldWert = (q: Quelle, f: string): string => {
   const a = Object.entries(ALIAS).find(([, z]) => z === f)?.[0];
   return (a && q.felder[a]) || '';
 };
+/** Kurzbezeichnung der Normen, zum Beispiel DIN EN 10025-2 */
+export const normNummern = (q: Quelle[]) => Object.fromEntries(q.filter((x) => x.art === 'manual' && !x.felder.author && feldWert(x, 'number') && !/[{}\\%#]/.test(x.schluessel)).map((x) => [x.schluessel, feldWert(x, 'number')]));
+/** Zitate im Text: Klammern vor dem Schlüssel und die Schlüssel */
+export const ZITAT = /\\(?:text)?cite((?:\[[^\]]*\])*)\{([^}]*)\}/g;
+/** [vgl.][S.~3] in Zusatz davor und Stelle zerlegt */
+export const zusatz = (k: string): { vor: string; stelle: string } => { const x = [...k.matchAll(/\[([^\]]*)\]/g)].map((m) => m[1]); return x.length > 1 ? { vor: x[0], stelle: x[1] } : { vor: '', stelle: x[0] ?? '' }; };
 export const fehlendeFelder = (q: Quelle) => (PFLICHT[q.art] ?? ['title']).filter((f) => !feldWert(q, f)).map((f) => FELDER[f][0]);
 
 export function liesBib(t: string): Quelle[] {

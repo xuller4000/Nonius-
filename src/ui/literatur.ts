@@ -1,6 +1,6 @@
 /** Literatur: Quellen links, Angaben und PDF rechts. Kern ist die Belegstelle. */
 import type { Arbeit, Beleg } from '../arbeit';
-import { ARTEN, FELDER, FELDER_JE_ART, fehlendeFelder, feldWert, jahr, kurz, liesBib, nachnamen, neuerSchluessel, titel, type Quelle } from '../literatur/bib';
+import { ARTEN, FELDER, FELDER_JE_ART, fehlendeFelder, feldWert, jahr, kurz, liesBib, nachnamen, neuerSchluessel, titel, ZITAT, type Quelle } from '../literatur/bib';
 import { ausDoi, ausIsbn, findeDoi, findeIsbn, isbnGueltig, sucheTitel } from '../literatur/metadaten';
 import { blatt, feld, h, icon, knopf, melde, menue } from './h';
 import { PdfAnsicht, seitenTexte } from './pdf';
@@ -79,7 +79,7 @@ export class Literatur {
   // ---------- Liste ----------
   private zitiert(s: string) {
     let n = 0;
-    for (const t of this.a.texte.values()) { for (const m of t.matchAll(/\\cite(?:\[[^\]]*\])?\{([^}]*)\}/g)) if (m[1].split(',').some((x) => x.trim() === s)) n++; for (const m of t.matchAll(/@([\p{L}\d:._/-]*[\p{L}\d])/gu)) if (m[1] === s) n++; }
+    for (const t of this.a.texte.values()) { for (const m of t.matchAll(ZITAT)) if (m[2].split(',').some((x) => x.trim() === s)) n++; for (const m of t.matchAll(/@([\p{L}\d:._/-]*[\p{L}\d])/gu)) if (m[1] === s) n++; }
     return n;
   }
   zeichne() {

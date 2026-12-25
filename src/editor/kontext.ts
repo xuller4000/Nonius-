@@ -8,6 +8,9 @@ export interface Kontext {
   zitatOeffnen: (schluessel: string, seite?: number) => void;
   springe: (marke: string) => void;
   neuesBild: () => void;
+  tu: (befehl: string) => void;
+  /** Kleines Blatt mit einem Textfeld */
+  frageText: (titel: string, wert: string, platz: string, wenn: (t: string) => void) => void;
 }
 export const kontext = Facet.define<Kontext, Kontext>({ combine: (w) => w[0] });
 /** Rechenstand, Quellen oder Bilder haben sich geändert: neu zeichnen */

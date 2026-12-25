@@ -141,8 +141,17 @@ async function setze(quelle, bau, ressourcen, datenOrdner, laeuft) {
   return {
     ok, log, fehler: ok ? [] : fehlerAus(log),
     pdf: ok ? fs.readFileSync(pdf) : undefined,
+    marken: ok ? marken(path.join(bau, 'arbeit.aux')) : {},
     toc: ok ? ['toc', 'lof', 'lot'].map((e) => path.join(bau, `arbeit.${e}`)).filter((p) => fs.existsSync(p)).map((p) => fs.readFileSync(p, 'utf8')).join('\n') : '',
     stellen: ok ? synctex(path.join(bau, 'arbeit.synctex.gz'), bau) : [],
   };
 }
 module.exports = { setze, werkzeug, fehlerAus };
+
+/** Marke → Seite, wie sie gedruckt wird. „LastPage“ ist die letzte Seite. */
+function marken(datei) {
+  if (!fs.existsSync(datei)) return {};
+  const aus = {};
+  for (const m of fs.readFileSync(datei, 'utf8').matchAll(/\\newlabel\{([^}]+)\}\{\{(?:[^{}]|\{[^{}]*\})*\}\{([^{}]*)\}/g)) if (!m[1].includes('@')) aus[m[1]] = m[2].replace(/\\\w+\s*/g, '');
+  return aus;
+}

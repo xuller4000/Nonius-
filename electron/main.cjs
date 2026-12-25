@@ -325,11 +325,11 @@ function menue() {
     { label: 'Einfügen', submenu: [
       p('Rechnung', 'CmdOrCtrl+R', 'rechnung'), p('Formel', 'CmdOrCtrl+Alt+F', 'formel'), p('Berechneter Wert', 'CmdOrCtrl+Shift+W', 'wert'), t,
       p('Bild …', 'CmdOrCtrl+Alt+B', 'bild'), p('Tabelle', 'CmdOrCtrl+T', 'tabelle'), p('3D-Modell (STEP) …', undefined, 'modell'), t,
-      p('Zitat …', 'CmdOrCtrl+Alt+Z', 'zitat'), p('Verweis …', 'CmdOrCtrl+Alt+V', 'verweis'), p('Fußnote …', 'CmdOrCtrl+Alt+N', 'fussnote'), p('Link …', undefined, 'link'), t,
+      p('Zitat …', 'CmdOrCtrl+Alt+Z', 'zitat'), p('Verweis …', 'CmdOrCtrl+Alt+V', 'verweis'), p('Fußnote …', 'CmdOrCtrl+Alt+N', 'fussnote'), p('Link …', undefined, 'link'), p('Notiz an dich …', 'CmdOrCtrl+Alt+K', 'notiz'), t,
       p('Seitenumbruch', 'CmdOrCtrl+Shift+Return', 'umbruch'), p('Leerraum', undefined, 'leerraum'), t, p('Neues Kapitel', 'CmdOrCtrl+Shift+N', 'kapitel'),
     ] },
     { label: 'Format', submenu: [
-      p('Gestaltung …', 'CmdOrCtrl+Alt+G', 'gestaltung'), t,
+      p('Gestaltung …', 'CmdOrCtrl+Alt+G', 'gestaltung'), p('Kopf- und Fußzeile …', undefined, 'kopf-fuss'), p('Zitierweise …', undefined, 'quellenstil'), p('Verweise und Beschriftungen …', undefined, 'verweisstil'), p('Abkürzungen …', undefined, 'abkuerzungen'), t,
       p('Fett', 'CmdOrCtrl+B', 'fett'), p('Kursiv', 'CmdOrCtrl+I', 'kursiv'), p('Unterstrichen', 'CmdOrCtrl+U', 'unter'), p('Durchgestrichen', undefined, 'durch'), p('Hochgestellt', 'Ctrl+CmdOrCtrl+Plus', 'hoch'), p('Tiefgestellt', 'Ctrl+CmdOrCtrl+-', 'tief'), p('Formatierung löschen', undefined, 'ohne-format'), t,
       { label: 'Ausrichtung', submenu: [p('Linksbündig', undefined, 'aus-links'), p('Zentriert', undefined, 'aus-mitte'), p('Rechtsbündig', undefined, 'aus-rechts'), p('Wie im Dokument', undefined, 'aus-block')] }, t,
       p('Fließtext', 'CmdOrCtrl+Alt+0', 'absatz-text'), p('Kapitel', 'CmdOrCtrl+Alt+1', 'absatz-chapter'), p('Abschnitt', 'CmdOrCtrl+Alt+2', 'absatz-section'), p('Unterabschnitt', 'CmdOrCtrl+Alt+3', 'absatz-subsection'), t,

@@ -1,9 +1,9 @@
 /** Eine geöffnete Arbeit: Texte, Rechenstand, Quellen, Modelle. Sichert sich selbst. */
 import { ausDatei, formelzeichenDatei, rechneDokument, werteDatei, zuDatei, type Rechenstand } from './dokument/format';
 import { BEISPIEL } from './dokument/beispiel';
-import { hauptdatei, LAYOUT, LEERE_ANGABEN, type Angaben, type KapitelEintrag, type Teil } from './dokument/vorlage';
-import { GRUND, gestaltungTex, schriftenIn, type Gestaltung } from './dokument/gestaltung';
-import { liesBib, schreibBib, type Quelle } from './literatur/bib';
+import { hauptdatei, LAYOUT, LEERE_ANGABEN, istAltesLayout, type Angaben, type KapitelEintrag, type Teil } from './dokument/vorlage';
+import { ergaenze, GRUND, gestaltungTex, schriftenIn, type Gestaltung } from './dokument/gestaltung';
+import { liesBib, normNummern, schreibBib, type Quelle } from './literatur/bib';
 import type { Umfeld } from './rechnen/auswerten';
 import { texText } from './rechnen/satz';
 import { asciiName } from './rechnen/baum';
@@ -15,7 +15,7 @@ export interface Ansicht3d { bild: string; kamera: number[]; hoch: number[]; zoo
 export interface Modell {
   name: string; datei: string; messwerte: Record<string, number>; genau: number; geschlossen: boolean; dichte?: number; ansichten: Ansicht3d[];
 }
-export interface Gemerkt { kapitel?: string; ansicht: 'text' | 'verzeichnis' | 'literatur' | 'modelle' | 'pruefen'; pdf: boolean; seitenleiste: boolean; formatleiste: boolean; seiten: boolean; schrift: number; pdfBreite: number; stellen: Record<string, number> }
+export interface Gemerkt { kapitel?: string; ansicht: 'text' | 'verzeichnis' | 'literatur' | 'modelle' | 'pruefen'; pdf: boolean; seitenleiste: boolean; formatleiste: boolean; seiten: boolean; schrift: number; satz?: { toc: string; marken: Record<string, string> }; pdfBreite: number; stellen: Record<string, number> }
 export interface Kopf {
   version: 1; angaben: Angaben; gestaltung: Gestaltung; kapitel: KapitelEintrag[]; quellen: Record<string, { pdf?: string; versatz?: number }>; modelle: Modell[]; gemerkt: Gemerkt;
 }
@@ -60,7 +60,7 @@ export class Arbeit {
     if (kopf.neu) {
       a.vorlage(kopf.neu);
     } else {
-      a.kopf = { ...a.leererKopf(), ...kopf, angaben: { ...LEERE_ANGABEN, ...kopf.angaben }, gestaltung: { ...structuredClone(GRUND), ...kopf.gestaltung } };
+      a.kopf = { ...a.leererKopf(), ...kopf, angaben: { ...LEERE_ANGABEN, ...kopf.angaben }, gestaltung: ergaenze(kopf.gestaltung) };
       a.kopf.gemerkt = { ...a.leererKopf().gemerkt, ...kopf.gemerkt };
       for (const [n, t] of Object.entries(d.texte)) {
         if (n.startsWith('kapitel/')) {
@@ -79,6 +79,7 @@ export class Arbeit {
       a.quellen = liesBib(d.texte['literatur.bib'] ?? '');
       try { a.belege = JSON.parse(d.texte['belege.json'] ?? '[]') as Beleg[]; } catch { a.belege = []; }
       a.hauptAlt = d.texte['arbeit.tex'];
+      if (istAltesLayout(d.texte['layout.tex'] ?? '')) a.aufPlatte.delete('layout.tex');
     }
     if (!a.kopf.kapitel.length) a.neuesKapitelStill('Einleitung', 'haupt');
     a.rechne();
@@ -115,6 +116,8 @@ export class Arbeit {
       return aus;
     },
   };
+  /** Seite, auf der eine Marke zuletzt gesetzt wurde */
+  seiteVon(marke: string) { return this.kopf.gemerkt.satz?.marken[marke]; }
   textVon(i: number) { return this.texte.get(this.kopf.kapitel[i].datei) ?? ''; }
   indexVon(datei: string) { return this.kopf.kapitel.findIndex((k) => k.datei === datei); }
 
@@ -126,10 +129,12 @@ export class Arbeit {
   private gliedere(texte: string[]) {
     const ziele: Ziel[] = [], gl: Gliederung[] = [];
     let kap = 0, anhang = 0;
+    const durch = this.kopf.gestaltung.zaehlung === 'durch', lfd = { abb: 0, tab: 0, gleichung: 0 };
+    const num = (nr: string, n: number) => (durch ? String(n) : `${nr}.${n}`);
     const marken = new Set<string>();
     texte.forEach((t, k) => {
       const teil = this.kopf.kapitel[k].teil;
-      let nr = '', s = 0, u = 0, z = 0, abb = 0, tab = 0, gleichung = 0;
+      let nr = '', s = 0, u = 0, z = 0, abb = durch ? lfd.abb : 0, tab = durch ? lfd.tab : 0, gleichung = durch ? lfd.gleichung : 0;
       const ohne = teil === 'vorspann';
       let letztes: { art: string; nr: string; titel: string } | undefined;
       const bloecke = this.stand.bloecke[k];
@@ -145,11 +150,11 @@ export class Arbeit {
               abb++;
               let i = 1; while (marken.has(`abb:diagramm-${i}`)) i++;
               marken.add(`abb:diagramm-${i}`);
-              ziele.push({ marke: `abb:diagramm-${i}`, art: 'Abbildung', nr: `${nr}.${abb}`, titel: e.zeile?.beschreibung ?? 'Diagramm', kapitel: k, pos: z.von });
+              ziele.push({ marke: `abb:diagramm-${i}`, art: 'Abbildung', nr: num(nr, abb), titel: e.zeile?.beschreibung ?? 'Diagramm', kapitel: k, pos: z.von });
             } else if ((e.typ === 'groesse' && !(e.eingabe && e.wert?.art === 'zahl') && !e.eingabe) || e.typ === 'funktion') {
               gleichung++;
               const marke = `gl:${asciiName(e.zeile!.name!)}`;
-              if (!marken.has(marke)) ziele.push({ marke, art: 'Gleichung', nr: `${nr}.${gleichung}`, titel: `${e.zeile!.name}${e.zeile!.beschreibung ? `, ${e.zeile!.beschreibung}` : ''}`, kapitel: k, pos: z.von });
+              if (!marken.has(marke)) ziele.push({ marke, art: 'Gleichung', nr: num(nr, gleichung), titel: `${e.zeile!.name}${e.zeile!.beschreibung ? `, ${e.zeile!.beschreibung}` : ''}`, kapitel: k, pos: z.von });
               marken.add(marke);
             }
           }
@@ -169,9 +174,10 @@ export class Arbeit {
           const marke = /\\label\{([^}]*)\}/.exec(m[4])?.[1];
           const bild = m[3] === 'figure', ta = m[3] === 'table';
           const n = bild ? ++abb : ta ? ++tab : ++gleichung;
-          if (marke) ziele.push({ marke, art: bild ? 'Abbildung' : ta ? 'Tabelle' : 'Gleichung', nr: `${nr}.${n}`, titel: /\\caption\{((?:[^{}]|\{[^{}]*\})*)\}/.exec(m[4])?.[1] ?? '', kapitel: k, pos: m.index });
+          if (marke) ziele.push({ marke, art: bild ? 'Abbildung' : ta ? 'Tabelle' : 'Gleichung', nr: num(nr, n), titel: /\\caption\{((?:[^{}]|\{[^{}]*\})*)\}/.exec(m[4])?.[1] ?? '', kapitel: k, pos: m.index });
         } else if (m[5] && letztes) ziele.push({ marke: m[5], ...letztes, kapitel: k, pos: m.index });
       }
+      Object.assign(lfd, { abb, tab, gleichung });
     });
     this.ziele = ziele;
     this.gliederung = gl;
@@ -249,7 +255,7 @@ export class Arbeit {
     const alles = [...this.texte.values()].join('\n');
     // Leere Verzeichnisse gar nicht erst setzen
     const an = { ...this.kopf.angaben, abbildungen: this.kopf.angaben.abbildungen && (/\\begin\{figure\}/.test(alles) || this.ziele.some((z) => z.art === 'Abbildung')), tabellen: this.kopf.angaben.tabellen && /\\begin\{table\}/.test(alles) };
-    neu['arbeit.tex'] = hauptdatei(an, this.kopf.kapitel, this.hauptAlt);
+    neu['arbeit.tex'] = hauptdatei(an, this.kopf.kapitel, this.hauptAlt, normNummern(this.quellen));
     this.hauptAlt = neu['arbeit.tex'];
     if (!this.aufPlatte.has('layout.tex')) neu['layout.tex'] = LAYOUT;
     neu['nonius.json'] = JSON.stringify(this.kopf, null, 1);

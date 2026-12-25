@@ -1,5 +1,5 @@
 export interface SatzErgebnis {
-  abgeloest?: boolean; ok: boolean; log: string; toc?: string; pdf?: Uint8Array;
+  abgeloest?: boolean; ok: boolean; log: string; toc?: string; marken?: Record<string, string>; pdf?: Uint8Array;
   fehler: { datei: string; zeile: number; text: string }[];
   stellen: { datei: string; zeile: number; seite: number; y: number }[];
 }

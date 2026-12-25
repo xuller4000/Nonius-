@@ -3,7 +3,8 @@ import { EditorSelection, StateEffect, StateField, type EditorState, type Range,
 import { Decoration, EditorView, WidgetType, type DecorationSet } from '@codemirror/view';
 import katex from 'katex';
 import { AUF, findeBloecke, wertAn } from '../dokument/format';
-import { kurz } from '../literatur/bib';
+import { jahr, kurz, zusatz } from '../literatur/bib';
+import { maskiere } from './einfuegen';
 import type { Ergebnis } from '../rechnen/auswerten';
 import { ANZEIGEN, type Anzeige } from '../rechnen/baum';
 import { einheitText } from '../rechnen/einheiten';
@@ -187,7 +188,8 @@ function gesetzteZeile(e: Ergebnis): HTMLElement {
 }
 const ergebnisText = (e: Ergebnis) => (e.wert && (e.typ === 'groesse' || e.typ === 'ausdruck') ? `= ${wertAnzeige(e.wert, e.einheit)}` : '');
 
-const INLINE = /\\(cite|autoref|ref|eqref|wert|label|footnote|href)\*?((?:\[[^\]]*\])*)\{((?:[^{}]|\{[^{}]*\})*)\}|(?<!\\)\$((?:[^$\\]|\\.)+)\$|\\([%&#_$]|\^\{\})|(?<!\\)%.*$|(~)/g;
+const KURZ: Record<string, string> = { Abbildung: 'Abb.', Tabelle: 'Tab.', Gleichung: 'Gl.', Kapitel: 'Kap.', Abschnitt: 'Abschn.', Unterabschnitt: 'Abschn.' };
+const INLINE = /\\((?:text)?cite|autoref|pageref|nameref|ref|eqref|wert|label|footnote|notiz|href)\*?((?:\[[^\]]*\])*)\{((?:[^{}]|\{[^{}]*\})*)\}|(?<!\\)\$((?:[^$\\]|\\.)+)\$|\\([%&#_$]|\^\{\})|(?<!\\)%.*$|(~)/g;
 const ABSATZ = /^\\(chapter|addchap|section|subsection|subsubsection)(\*?)\{(.*)\}\s*$/;
 
 /** Umgebungen, die als Ganzes dargestellt werden */
@@ -345,16 +347,34 @@ function baue(state: EditorState): { deko: DecorationSet; atom: DecorationSet } 
       else if (t[6]) { ersetze(von, bis, new Baustein('~', () => h('span', { class: 'fest' }, '\u00a0'))); }
       else if (t[0][0] === '%') deko.push(Decoration.mark({ class: 'kommentar' }).range(von, bis));
       else if (offen && main.empty && main.from > von && main.from < bis) deko.push(Decoration.mark({ class: 'code-inline' }).range(von, bis));
-      else if (t[1] === 'cite') {
-        const stelle = t[2].replace(/^\[|\]$/g, '').replace(/~/g, '\u00a0');
-        const keys = t[3].split(',').map((x) => x.trim());
-        const fehlt = keys.some((x) => !a.quellen.some((q) => q.schluessel === x));
-        const anzeige = keys.map((x) => { const q = a.quellen.find((y) => y.schluessel === x); return q ? kurz(q) : `${x}?`; }).join('; ') + (stelle ? `, ${stelle}` : '');
-        ersetze(von, bis, new Baustein(`c${anzeige}${fehlt}`, (v, dom) => h('span', { class: `chip zitat ${fehlt ? 'fehlt' : ''}`, title: fehlt ? 'Diese Quelle gibt es nicht' : 'Klick öffnet die Belegstelle, Doppelklick bearbeitet', onclick: () => k.zitatOeffnen(keys[0], Number(/\d+/.exec(stelle)?.[0]) || undefined), ondblclick: () => oeffne(v, dom(), t![0].length - 1) }, `[${anzeige}]`), true));
-      } else if (t[1] === 'autoref' || t[1] === 'ref' || t[1] === 'eqref') {
-        const z = a.ziele.find((x) => x.marke === t![3]);
-        const anzeige = z ? (t[1] === 'autoref' ? `${z.art}\u00a0${z.nr}` : t[1] === 'eqref' ? `(${z.nr})` : z.nr) : `${t[3]}?`;
-        ersetze(von, bis, new Baustein(`v${anzeige}${t[3]}`, () => h('span', { class: `chip verweis ${z ? '' : 'fehlt'}`, title: z ? z.titel : 'Dieses Ziel gibt es nicht', onclick: () => k.springe(t![3]) }, anzeige), true));
+      else if (t[1] === 'cite' || t[1] === 'textcite') {
+        const { vor, stelle: st } = zusatz(t[2]), stelle = st.replace(/~/g, '\u00a0');
+        const keys = t[3].split(',').map((x) => x.trim()), stil = a.kopf.angaben, qs = keys.map((x) => a.quellen.find((y) => y.schluessel === x));
+        const fehlt = qs.some((x) => !x), davor = vor ? `${vor} ` : '', danach = stelle ? `, ${stelle}` : '';
+        const namen = qs.map((q, i) => (q ? kurz(q) : `${keys[i]}?`)).join('; ');
+        const imSatz = t[1] === 'textcite', q0 = qs[0], jahr0 = q0 ? jahr(q0) : '';
+        const [auf, zuK] = stil.zitierstil === 'autorjahr' && stil.zitatKlammer === 'rund' ? '()' : stil.zitierstil === 'fussnote' ? ['', ''] : '[]';
+        const anzeige = imSatz ? `${namen.replace(new RegExp(` ${jahr0}$`), '')} ${stil.zitierstil === 'autorjahr' || stil.zitierstil === 'fussnote' ? '(' : '['}${davor}${jahr0}${danach}${stil.zitierstil === 'autorjahr' || stil.zitierstil === 'fussnote' ? ')' : ']'}` : `${auf}${davor}${namen}${danach}${zuK}`;
+        const setz = (v: EditorView, dom: Element, wie: { art?: string; vor?: string; stelle?: string }) => { const p = v.posAtDOM(dom), x = { art: t![1], vor, stelle: st, ...wie }; v.dispatch({ changes: { from: p, to: p + t![0].length, insert: `\\${x.art}${x.vor ? `[${x.vor}][${x.stelle}]` : x.stelle ? `[${x.stelle}]` : ''}{${t![3]}}` } }); };
+        ersetze(von, bis, new Baustein(`c${anzeige}${fehlt}${t[0]}`, (v, dom) => h('span', { class: `chip zitat ${fehlt ? 'fehlt' : ''} ${stil.zitierstil === 'fussnote' && !imSatz ? 'als-fussnote' : ''}`, title: fehlt ? 'Diese Quelle gibt es nicht' : 'Klick für Seite und Form', onclick: () => menue(dom(), [
+          { text: 'Belegstelle öffnen', zeichen: 'buch', aus: fehlt, an: () => k.zitatOeffnen(keys[0], Number(/\d+/.exec(stelle)?.[0]) || undefined) },
+          { text: stelle ? 'Seite ändern …' : 'Seite angeben …', an: () => k.frageText('Stelle in der Quelle', st.replace(/~/g, ' '), 'S. 12 oder Kap. 3', (x) => setz(v, dom(), { stelle: x.replace(/[[\]{}]/g, '').replace(/^(\d[\d\s,–-]*)$/, 'S. $1').replace(/\. (?=\d)/g, '.~') })) },
+          '-', { ueber: 'Form' }, { text: `Beleg ${stil.zitierstil === 'fussnote' ? 'als Fußnote' : 'in Klammern'}`, gewaehlt: !imSatz, an: () => setz(v, dom(), { art: 'cite' }) }, { text: 'Name im Satz', gewaehlt: imSatz, an: () => setz(v, dom(), { art: 'textcite' }) }, { text: 'Mit „vgl.“ davor', gewaehlt: vor === 'vgl.', an: () => setz(v, dom(), { vor: vor === 'vgl.' ? '' : 'vgl.' }) },
+          '-', { text: 'Zitierweise der Arbeit …', an: () => void k.tu('quellenstil') }, { text: 'Als LaTeX bearbeiten', zeichen: 'text', an: () => oeffne(v, dom(), t![0].length - 1) }, { text: 'Zitat entfernen', zeichen: 'papierkorb', rot: true, an: () => { const p = v.posAtDOM(dom()), l = v.state.sliceDoc(p - 1, p) === ' ' ? 1 : 0; v.dispatch({ changes: { from: p - l, to: p + t![0].length } }); } }]) }, anzeige), true));
+      } else if (/^(auto|eq|page|name)?ref$/.test(t[1])) {
+        const z = a.ziele.find((x) => x.marke === t![3]), knapp = a.kopf.gestaltung.verweisKurz;
+        const art = z ? (knapp ? KURZ[z.art] ?? z.art : z.art) : '', nr = z ? z.nr || klartext(z.titel) : '';
+        const form = { autoref: () => `${art}\u00a0${nr}`, eqref: () => `(${nr})`, ref: () => nr, pageref: () => a.seiteVon(t![3]) ?? '…', nameref: () => klartext(z!.titel) } as Record<string, () => string>;
+        const anzeige = z ? form[t[1]]() : `${t[3]}?`;
+        // „Abbildung 2.1 auf Seite 14“ gehört zusammen
+        const mit = t[1] === 'autoref' && l.text.startsWith(` auf Seite~\\pageref{${t[3]}}`, t.index + t[0].length);
+        const lang = t[0].length + (mit ? ` auf Seite~\\pageref{${t[3]}}`.length : 0);
+        const setz = (v: EditorView, dom: Element, x: string) => { const p = v.posAtDOM(dom); v.dispatch({ changes: { from: p, to: p + lang, insert: x } }); };
+        const m0 = t[3], art0 = t[1];
+        ersetze(von, bis, new Baustein(`v${anzeige}${t[0]}${mit}${z?.art}`, (v, dom) => h('span', { class: `chip verweis ${z ? '' : 'fehlt'}`, title: z ? `${z.art} ${z.nr} ${klartext(z.titel)}`.trim() : 'Dieses Ziel gibt es nicht', onclick: () => menue(dom(), [
+          { text: 'Zum Ziel springen', zeichen: 'rechts', aus: !z, an: () => k.springe(m0) }, '-', { ueber: 'Form' },
+          ...(z ? [[`${art} ${nr}`, `\\autoref{${m0}}`, art0 === 'autoref' && !mit], [`${art} ${nr} auf Seite ${a.seiteVon(m0) ?? '…'}`, `\\autoref{${m0}} auf Seite~\\pageref{${m0}}`, mit], [nr, `\\ref{${m0}}`, art0 === 'ref'], ...(z.titel && z.art !== 'Gleichung' ? [[klartext(z.titel), `\\nameref{${m0}}`, art0 === 'nameref']] : []), [`Seite ${a.seiteVon(m0) ?? '…'}`, `Seite~\\pageref{${m0}}`, false]] as [string, string, boolean][] : []).map(([n, x, g]) => ({ text: n, gewaehlt: g, an: () => setz(v, dom(), x) })),
+          '-', { text: 'Verweise der Arbeit …', an: () => k.tu('verweisstil') }, { text: 'Verweis entfernen', zeichen: 'papierkorb', rot: true, an: () => setz(v, dom(), '') }]) }, anzeige), true));
       } else if (t[1] === 'wert') {
         const d = wertAn(a.stand, t[3], kap, von);
         const anzeige = d ? wertAnzeige(d.eintrag.wert, d.eintrag.einheit, d.eintrag.text) : `${t[3]}?`;
@@ -365,6 +385,9 @@ function baue(state: EditorState): { deko: DecorationSet; atom: DecorationSet } 
         const ende = von + 5 + e[0].length;
         if (!(main.empty && main.from > von && main.from < ende)) ersetze(von, ende, new Baustein(`l${e[0]}`, (v, dom) => h('span', { class: 'verknuepfung', title: `${e[1]}\nKlick für Optionen`, onclick: () => menue(dom(), [{ text: 'Im Browser öffnen', zeichen: 'teilen', an: () => void window.nonius.aussen(e[1].replace(/\\([%#&_])/g, '$1')) }, { text: 'Bearbeiten', an: () => oeffne(v, dom(), 6) }, { text: 'Link entfernen', rot: true, an: () => { const p = v.posAtDOM(dom()); v.dispatch({ changes: { from: p, to: p + 5 + e[0].length, insert: e[2] } }); } }]) }, klartext(e[2])), true));
         INLINE.lastIndex = t.index + 5 + e[0].length;
+      } else if (t[1] === 'notiz') {
+        const text = klartext(t[3]);
+        ersetze(von, bis, new Baustein(`n${t[3]}`, (v, dom) => h('span', { class: 'chip notiz', title: 'Notiz, erscheint nicht im PDF. Klick bearbeitet.', onclick: () => menue(dom(), [{ text: 'Bearbeiten …', an: () => k.frageText('Notiz', text, '', (x) => { const p = v.posAtDOM(dom()); v.dispatch({ changes: { from: p, to: p + t![0].length, insert: x ? `\\notiz{${maskiere(x)}}` : '' } }); }) }, { text: 'Erledigt, entfernen', zeichen: 'ok', an: () => { const p = v.posAtDOM(dom()); v.dispatch({ changes: { from: p, to: p + t![0].length } }); } }]) }, text), true));
       } else if (t[1] === 'label') ersetze(von, bis);
       else if (t[1] === 'footnote') ersetze(von, bis, new Baustein(`f${t[3]}`, (v, dom) => h('span', { class: 'chip fussnote', title: t![3], onclick: () => oeffne(v, dom(), t![0].length - 1) }, 'Fußnote'), true));
     }

@@ -1,6 +1,7 @@
 /** Prüfung vor der Abgabe */
 import type { Arbeit } from '../arbeit';
-import { fehlendeFelder, kurz } from '../literatur/bib';
+import { fehlendeFelder, kurz, ZITAT, zusatz } from '../literatur/bib';
+import { klartext } from '../editor/zeichen';
 import { h, icon } from './h';
 
 export interface Befund { ernst: 'fehler' | 'warnung'; gruppe: string; text: string; kapitel?: number; pos?: number; quelle?: string }
@@ -11,13 +12,13 @@ export function pruefe(a: Arbeit): Befund[] {
   const zitiert = new Set<string>(), verwiesen = new Set<string>();
   a.kopf.kapitel.forEach((_, i) => {
     const t = a.textVon(i);
-    for (const m of t.matchAll(/\\cite(?:\[([^\]]*)\])?\{([^}]*)\}/g)) for (const s of m[2].split(',').map((x) => x.trim())) {
+    for (const m of t.matchAll(ZITAT)) for (const s of m[2].split(',').map((x) => x.trim())) {
       zitiert.add(s);
       const q = a.quellen.find((x) => x.schluessel === s);
       if (!q) b.push({ ernst: 'fehler', gruppe: 'Zitate', text: `Die Quelle „${s}“ gibt es nicht`, kapitel: i, pos: m.index });
-      else if (!m[1] && q.art !== 'online') b.push({ ernst: 'warnung', gruppe: 'Zitate', text: `${kurz(q)} ohne Seitenangabe`, kapitel: i, pos: m.index });
+      else if (!zusatz(m[1]).stelle && q.art !== 'online') b.push({ ernst: 'warnung', gruppe: 'Zitate', text: `${kurz(q)} ohne Seitenangabe`, kapitel: i, pos: m.index });
     }
-    for (const m of t.matchAll(/\\(?:autoref|ref|eqref)\{([^}]*)\}/g)) {
+    for (const m of t.matchAll(/\\(?:autoref|ref|eqref|pageref|nameref)\{([^}]*)\}/g)) {
       verwiesen.add(m[1]);
       if (!a.ziele.some((z) => z.marke === m[1])) b.push({ ernst: 'fehler', gruppe: 'Verweise', text: `Der Verweis auf „${m[1]}“ geht ins Leere`, kapitel: i, pos: m.index });
     }
@@ -33,6 +34,7 @@ export function pruefe(a: Arbeit): Befund[] {
     if (!t.replace(/\\(chapter|addchap|label)\*?\{[^}]*\}/g, '').trim()) b.push({ ernst: 'warnung', gruppe: 'Text', text: `„${kap(i)}“ ist noch leer`, kapitel: i, pos: 0 });
     for (const m of t.matchAll(/\\caption\{\s*\}/g)) b.push({ ernst: 'warnung', gruppe: 'Bilder und Tabellen', text: 'Beschriftung fehlt', kapitel: i, pos: m.index });
     for (const m of t.matchAll(/\\includegraphics(?:\[[^\]]*\])?\{([^}]*)\}/g)) if (!a.dateien.has(m[1])) b.push({ ernst: 'fehler', gruppe: 'Bilder und Tabellen', text: `Das Bild ${m[1].replace('bilder/', '')} fehlt`, kapitel: i, pos: m.index });
+    for (const m of t.matchAll(/\\notiz\{((?:[^{}]|\{[^{}]*\})*)\}/g)) b.push({ ernst: 'warnung', gruppe: 'Notizen', text: klartext(m[1]), kapitel: i, pos: m.index });
     for (const m of t.matchAll(/\b(TODO|FIXME|XXX)\b|\?\?\?/g)) b.push({ ernst: 'warnung', gruppe: 'Text', text: `Offene Stelle: ${t.slice(m.index, m.index + 60).split('\n')[0]}`, kapitel: i, pos: m.index });
   });
   const doppelt = new Map<string, number>();

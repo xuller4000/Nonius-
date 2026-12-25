@@ -5,12 +5,15 @@
 import { StateEffect, StateField, type EditorState, type Extension, type Range as Bereich } from '@codemirror/state';
 import { Decoration, EditorView, ViewPlugin, WidgetType, type DecorationSet, type ViewUpdate } from '@codemirror/view';
 
-export interface Beschriftung { kopf: string; zahl: string; ort: 'unten-links' | 'unten-mitte' | 'unten-rechts' | 'oben-links' | 'oben-rechts' | ''; linie: boolean }
+/** Fertig eingesetzte Texte einer Seite, jeweils links, Mitte, rechts */
+export interface Beschriftung { kopf: string[]; fuss: string[]; kopfLinie: boolean; fussLinie: boolean }
 export interface Blattmass { mm: number; oben: number; unten: number; links: number }
 export interface Seitenrufe {
   mass: () => Blattmass;
-  /** Seite im Kapitel, ab 1 */
-  beschriftung: (seite: number) => Beschriftung;
+  /** Seite im Kapitel ab 1 und wo sie im Text endet */
+  beschriftung: (seite: number, ende: number) => Beschriftung;
+  /** Doppelklick auf Kopf oder Fuß */
+  bearbeite: () => void;
 }
 interface Bruch { pos: number; innen: boolean; rest: number; versatz: number }
 export const LUECKE = 22;
@@ -18,37 +21,47 @@ export const LUECKE = 22;
 const setzeBrueche = StateEffect.define<{ brueche: Bruch[]; rufe: Seitenrufe }>();
 export const neuVermessen = StateEffect.define<null>();
 
-const schild = (b: Beschriftung, wo: 'oben' | 'unten') => {
-  const z = document.createElement('span');
-  z.className = `sw-zahl ${b.ort.split('-')[1] ?? ''}`;
-  z.textContent = b.ort.startsWith(wo) ? b.zahl : '';
+const el = (klasse: string, text?: string) => { const d = document.createElement('div'); d.className = klasse; if (text !== undefined) d.textContent = text; return d; };
+function zone(b: Beschriftung, wo: 'kopf' | 'fuss', rufe: Seitenrufe) {
+  const z = el(`sw-zone sw-${wo}zone`), da = b[wo].some(Boolean);
+  z.title = 'Doppelklick ändert Kopf- und Fußzeile';
+  if (da || b[`${wo}Linie`]) { const t = el(`sw-zeile${b[`${wo}Linie`] ? ' linie' : ''}`); t.append(...b[wo].map((x) => el('', x))); z.append(t); }
+  z.ondblclick = (e) => { e.preventDefault(); rufe.bearbeite(); };
+  z.onmousedown = (e) => { if (e.detail > 1) e.preventDefault(); };
   return z;
-};
+}
+/** Kopf der ersten und Fuß der letzten Seite */
+class Rand extends WidgetType {
+  private schluessel: string;
+  constructor(readonly b: Beschriftung, readonly wo: 'kopf' | 'fuss', readonly rufe: Seitenrufe) { super(); this.schluessel = JSON.stringify([wo, b[wo], b[`${wo}Linie`]]); }
+  eq(o: Rand) { return o.schluessel === this.schluessel; }
+  get estimatedHeight() { return 0; }
+  toDOM() { const d = el(`seitenrand ${this.wo}`); d.setAttribute('aria-hidden', 'true'); d.append(zone(this.b, this.wo, this.rufe)); return d; }
+  ignoreEvent() { return true; }
+}
 class Wechsel extends WidgetType {
   private schluessel: string;
-  constructor(readonly b: Bruch, readonly m: Blattmass, readonly unten: Beschriftung, readonly oben: Beschriftung) {
+  constructor(readonly b: Bruch, readonly m: Blattmass, readonly unten: Beschriftung, readonly oben: Beschriftung, readonly rufe: Seitenrufe) {
     super();
-    this.schluessel = JSON.stringify([b.innen, Math.round(b.rest * 2), Math.round(b.versatz), m, unten, oben]);
+    this.schluessel = JSON.stringify([b.innen, Math.round(b.rest * 2), Math.round(b.versatz), m, unten.fuss, unten.fussLinie, oben.kopf, oben.kopfLinie]);
   }
   eq(o: Wechsel) { return o.schluessel === this.schluessel; }
   get estimatedHeight() { return this.b.rest + (this.m.unten + this.m.oben) * this.m.mm + LUECKE; }
   toDOM() {
     const { b, m } = this;
-    const d = document.createElement('div'), fuss = document.createElement('div'), luecke = document.createElement('div'), kopf = document.createElement('div');
-    d.className = `seitenwechsel${b.innen ? ' innen' : ''}`;
+    const d = el(`seitenwechsel${b.innen ? ' innen' : ''}`), fuss = el('sw-fuss'), luecke = el('sw-luecke'), kopf = el('sw-kopf');
     if (b.innen) d.style.marginLeft = `${-m.links * m.mm - b.versatz}px`;
     d.setAttribute('aria-hidden', 'true');
-    fuss.className = 'sw-fuss'; fuss.style.height = `${Math.max(12, b.rest + m.unten * m.mm)}px`; fuss.append(schild(this.unten, 'unten'));
-    luecke.className = 'sw-luecke'; luecke.style.height = `${LUECKE}px`;
-    kopf.className = 'sw-kopf'; kopf.style.height = `${m.oben * m.mm}px`;
-    if (this.oben.kopf || this.oben.ort.startsWith('oben')) {
-      const t = document.createElement('div');
-      t.className = `sw-titel${this.oben.linie ? ' linie' : ''}`;
-      const s = document.createElement('span'); s.textContent = this.oben.kopf;
-      t.append(s, schild(this.oben, 'oben')); kopf.append(t);
-    }
+    fuss.style.height = `${Math.max(12, b.rest + m.unten * m.mm)}px`; fuss.append(zone(this.unten, 'fuss', this.rufe));
+    luecke.style.height = `${LUECKE}px`;
+    kopf.style.height = `${m.oben * m.mm}px`; kopf.append(zone(this.oben, 'kopf', this.rufe));
     d.append(fuss, luecke, kopf);
     return d;
+  }
+  /** Die Schreibmarke steht am Anfang der neuen Seite, nicht neben der Lücke */
+  coordsAt(dom: HTMLElement) {
+    const r = dom.getBoundingClientRect(), x = r.left + this.m.links * this.m.mm + this.b.versatz, hoehe = parseFloat(getComputedStyle(dom.parentElement!).lineHeight) || 22;
+    return { left: x, right: x, top: r.bottom, bottom: r.bottom + hoehe };
   }
   ignoreEvent() { return false; }
 }
@@ -57,11 +70,13 @@ const feld = StateField.define<{ brueche: Bruch[]; deko: DecorationSet }>({
   create: () => ({ brueche: [], deko: Decoration.none }),
   update(w, tr) {
     for (const e of tr.effects) if (e.is(setzeBrueche)) {
-      const { brueche, rufe } = e.value, m = rufe.mass();
+      const { brueche, rufe } = e.value, m = rufe.mass(), ende = tr.state.doc.length;
+      const texte = Array.from({ length: brueche.length + 1 }, (_, i) => rufe.beschriftung(i + 1, brueche[i]?.pos ?? ende + 1));
       const liste: Bereich<Decoration>[] = brueche.map((b, i) => {
-        const widget = new Wechsel(b, m, rufe.beschriftung(i + 1), rufe.beschriftung(i + 2));
+        const widget = new Wechsel(b, m, texte[i], texte[i + 1], rufe);
         return (b.innen ? Decoration.widget({ widget, side: -1 }) : Decoration.widget({ widget, block: true, side: -1000 })).range(b.pos);
       });
+      liste.push(Decoration.widget({ widget: new Rand(texte[0], 'kopf', rufe), block: true, side: -2000 }).range(0), Decoration.widget({ widget: new Rand(texte[texte.length - 1], 'fuss', rufe), block: true, side: 2000 }).range(ende));
       return { brueche, deko: Decoration.set(liste, true) };
     }
     if (!tr.docChanged) return w;
@@ -134,7 +149,7 @@ function vermesse(v: EditorView, m: Blattmass): { brueche: Bruch[]; schluss: num
   // Alles, was zu einer Zeile gehört (Kopf der Rechnung, Diagramm, Hinweis), bleibt zusammen
   const gruppen: { teile: Element[]; pos: number }[] = [];
   for (const e of v.contentDOM.children) {
-    if (ist(e, 'seitenwechsel')) continue;
+    if (ist(e, 'seitenwechsel') || ist(e, 'seitenrand')) continue;
     const pos = doc.lineAt(v.posAtDOM(e)).from, g = gruppen[gruppen.length - 1];
     if (g?.pos === pos) g.teile.push(e); else gruppen.push({ teile: [e], pos });
   }
@@ -205,16 +220,12 @@ export function seitenansicht(rufe: Seitenrufe, fertig: () => void): Extension {
       const e = vermesse(v, m);
       v.scrollDOM.classList.remove('vermisst');
       v.scrollDOM.scrollTop = roll;
-      const n = e.brueche.length + 1, letzte = rufe.beschriftung(n), erste = rufe.beschriftung(1);
-      const schluessel = JSON.stringify([e.brueche.map((b) => [b.pos, b.innen, Math.round(b.rest), Math.round(b.versatz)]), Math.round(e.schluss), m, Array.from({ length: n }, (_, i) => rufe.beschriftung(i + 1))]);
+      const n = e.brueche.length + 1;
+      const schluessel = JSON.stringify([e.brueche.map((b) => [b.pos, b.innen, Math.round(b.rest), Math.round(b.versatz)]), Math.round(e.schluss), m, Array.from({ length: n }, (_, i) => rufe.beschriftung(i + 1, e.brueche[i]?.pos ?? v.state.doc.length + 1))]);
       const jetzt = v.state.field(feld).brueche;
       if (schluessel === this.alt && jetzt.length === e.brueche.length && jetzt.every((b, i) => b.pos === e.brueche[i].pos)) { this.gleicheAus(m); return; }
       this.alt = schluessel;
-      const s = v.scrollDOM.style, d = v.scrollDOM.dataset;
-      s.setProperty('--schluss', `${e.schluss}px`);
-      s.setProperty('--letzte', JSON.stringify(letzte.ort.startsWith('unten') ? letzte.zahl : ''));
-      s.setProperty('--erste', JSON.stringify(erste.ort.startsWith('oben') ? erste.zahl : ''));
-      d.ort = letzte.ort.split('-')[1] ?? '';
+      v.scrollDOM.style.setProperty('--schluss', `${e.schluss}px`);
       v.dispatch({ effects: setzeBrueche.of({ brueche: e.brueche, rufe }) });
       this.gleicheAus(m);
       fertig();
