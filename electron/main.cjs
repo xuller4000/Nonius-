@@ -378,4 +378,5 @@ app.whenReady().then(() => {
 });
 // ⌘Q behält Entwürfe und offene Fenster für den nächsten Start
 app.on('before-quit', () => { if (!beendet) sitzungMerken(); beendet = 'behalten'; });
-app.on('window-all-closed', () => { if (!MAC) app.quit(); });
+// Das Sichern hält das Schließen kurz auf, damit bricht Electron das Beenden ab. Nach dem letzten Fenster deshalb erneut.
+app.on('window-all-closed', () => { if (!MAC || beendet) app.quit(); });

@@ -35,6 +35,7 @@ jobs:
           plutil -p release/mac-arm64/Nonius.app/Contents/Info.plist | grep -A3 -i 'nonius'
           ls -lh release/*.dmg
       - name: Fertige App aus der .dmg bedienen
+        timeout-minutes: 12
         run: |
           npm install --no-save --no-audit --no-fund playwright-core@1.63.0
           mkdir -p bilder probe

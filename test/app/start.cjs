@@ -39,5 +39,13 @@ exports.antwortet = (app, n) => app.evaluate(({ dialog }, r) => { dialog.showMes
 exports.ende = async ({ app, prozess }) => {
   if (prozess.exitCode !== null) return;
   await Promise.race([app.evaluate((e) => { setTimeout(() => e.app.exit(0), 50); }).catch(() => {}), new Promise((r) => setTimeout(r, 2000))]);
-  prozess.kill();
+  prozess.kill('SIGKILL');
+};
+/** Beendet wie mit ⌘Q und wartet, bis der Prozess wirklich weg ist */
+exports.beende = async ({ app, prozess }) => {
+  let uhr;
+  const aus = new Promise((r, f) => { prozess.once('exit', r); uhr = setTimeout(() => f(new Error('Nonius läuft nach dem Beenden weiter')), 15000); });
+  await app.evaluate((e) => { setTimeout(() => e.app.quit(), 10); });
+  await aus;
+  clearTimeout(uhr);
 };
