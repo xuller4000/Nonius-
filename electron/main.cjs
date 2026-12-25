@@ -336,7 +336,7 @@ function menue() {
       p('Liste', 'CmdOrCtrl+Shift+7', 'liste'), p('Nummerierte Liste', 'CmdOrCtrl+Shift+8', 'nummern'),
     ] },
     { label: 'Darstellung', submenu: [
-      p('Seitenleiste', 'CmdOrCtrl+Alt+S', 'seitenleiste'), p('Formatleiste', undefined, 'formatleiste'), p('PDF daneben', 'CmdOrCtrl+Alt+P', 'pdf'), p('PDF aktualisieren', 'CmdOrCtrl+Return', 'setzen'), t,
+      p('Seitenleiste', 'CmdOrCtrl+Alt+S', 'seitenleiste'), p('Formatleiste', undefined, 'formatleiste'), p('Seiten oder fortlaufend', 'CmdOrCtrl+Alt+L', 'seiten'), p('PDF daneben', 'CmdOrCtrl+Alt+P', 'pdf'), p('PDF aktualisieren', 'CmdOrCtrl+Return', 'setzen'), t,
       p('Text', 'CmdOrCtrl+1', 'ansicht-text'), p('Literatur', 'CmdOrCtrl+2', 'ansicht-literatur'), p('3D-Modelle', 'CmdOrCtrl+3', 'ansicht-modelle'), p('Prüfen', 'CmdOrCtrl+4', 'ansicht-pruefen'), p('Inhaltsverzeichnis', 'CmdOrCtrl+5', 'ansicht-verzeichnis'), t,
       p('Text größer', 'CmdOrCtrl+Plus', 'groesser'), p('Text kleiner', 'CmdOrCtrl+-', 'kleiner'), t, { role: 'togglefullscreen', label: 'Vollbild' },
       ...(app.isPackaged ? [] : [{ role: 'toggleDevTools' }]),

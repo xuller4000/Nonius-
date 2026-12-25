@@ -134,7 +134,8 @@ main { min-width: 0; min-height: 0; }
 .chip { cursor: default; border-radius: .3em; padding: 0 .15em; color: color-mix(in srgb, var(--akzent) 82%, var(--text)); hyphens: manual; } .chip:hover { background: color-mix(in srgb, var(--akzent) 13%, transparent); } .chip:active { background: color-mix(in srgb, var(--akzent) 24%, transparent); }
 .chip.wert { color: inherit; background: color-mix(in srgb, var(--akzent) 9%, transparent); white-space: nowrap; } .chip.fussnote { font: .68em system-ui, sans-serif; vertical-align: super; line-height: 0; }
 .chip.fehlt { color: var(--schlecht); background: color-mix(in srgb, var(--schlecht) 12%, transparent); } .verknuepfung { color: var(--akzent); text-decoration: underline; text-underline-offset: 2px; }
-.woerter { position: absolute; right: 16px; bottom: 11px; color: var(--neben); font-size: 11.5px; padding: 3px 9px; border-radius: 12px; background: var(--glas); backdrop-filter: blur(14px); z-index: 4; } .woerter:hover { background: var(--hauch2); }
+.fussleiste { position: absolute; right: 16px; bottom: 11px; z-index: 4; display: flex; gap: 8px; align-items: center; } .blattwahl { background: var(--glas); backdrop-filter: blur(14px); box-shadow: 0 0 0 .5px var(--linie); border-radius: 9px; } .blattwahl button { font-size: 11.5px; padding: 2px 9px; color: var(--neben); } .blattwahl button[aria-pressed=true] { color: var(--text); }
+.woerter { color: var(--neben); font-size: 11.5px; padding: 3px 9px; border-radius: 12px; background: var(--glas); backdrop-filter: blur(14px); z-index: 4; } .woerter:hover { background: var(--hauch2); }
 
 /* Rechnungen */
 .rechnung-kopf, .rechnung-fuss { font: 12px system-ui, -apple-system, "Liberation Sans", sans-serif; background: var(--flaeche); margin: 0 -16px; padding: 5px 16px 1px; }
@@ -238,3 +239,17 @@ dialog.breit { width: 620px; } dialog:has(.gestaltung) { width: 910px; } @keyfra
 @media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation-duration: .01ms !important; transition-duration: .01ms !important; } }
 .blatt-inhalt > .segmente { justify-self: start; }
 @container (max-width: 760px) { .formatleiste { gap: 3px 5px; padding: 5px 8px; } .fgruppe + .fgruppe { padding-left: 5px; } .fk { min-width: 24px; padding: 0 3px; } .fk.vorlage { width: 100px; } .fk.schrift { width: 112px; } .fk.groesse { width: 56px; } }
+
+/* ---- Seitenansicht ---- */
+.seiten .cm-scroller { background: light-dark(#e4e5ea, #121213); overflow-x: auto !important; overflow-anchor: none; }
+.seiten .cm-content { flex: none !important; box-sizing: border-box; width: calc(210 * var(--mm)); max-width: none; min-height: 0 !important; margin: 22px auto 70px !important; position: relative;
+  padding: var(--oben) var(--rechts) calc(var(--unten) + var(--schluss, 0px)) var(--links) !important; }
+.seiten .cm-content::before { content: var(--erste, ""); position: absolute; inset: 0; z-index: -2; background: var(--blatt); box-shadow: 0 0 0 .5px light-dark(rgb(0 0 0 / .1), rgb(255 255 255 / .12)), 0 2px 12px rgb(0 0 0 / .13); font: calc(3.6 * var(--mm)) var(--text-schrift); padding: calc(var(--oben) * .5) var(--rechts) 0 var(--links); text-align: right; }
+.seiten .cm-content::after { content: var(--letzte, ""); position: absolute; left: var(--links); right: var(--rechts); bottom: calc(var(--unten) * .45); font: calc(3.6 * var(--mm))/1 var(--text-schrift); text-align: right; pointer-events: none; }
+.seiten [data-ort=mitte] .cm-content::after { text-align: center; } .seiten [data-ort=links] .cm-content::after { text-align: left; }
+.seitenwechsel { position: relative; z-index: 1; margin: 0 calc(-1 * var(--rechts)) 0 calc(-1 * var(--links)); font: 400 calc(3.6 * var(--mm))/1 var(--text-schrift); color: var(--text); text-align: left; text-indent: 0; letter-spacing: 0; user-select: none; cursor: default; }
+.seitenwechsel.innen { display: inline-block; vertical-align: top; width: calc(210 * var(--mm)); margin-right: calc(-1 * var(--rechts) - 1px); }
+.vermisst .seitenwechsel { display: none; }
+.sw-fuss, .sw-kopf { background: var(--blatt); position: relative; } .sw-luecke { margin: 0 -6px; background: light-dark(#e4e5ea, #121213); position: relative; } .sw-luecke::before { content: ""; position: absolute; inset: 0 6px; box-shadow: inset 0 5px 5px -5px rgb(0 0 0 / .28), inset 0 -4px 4px -5px rgb(0 0 0 / .16), inset 0 .5px light-dark(rgb(0 0 0 / .12), rgb(255 255 255 / .12)); }
+.sw-fuss .sw-zahl { position: absolute; left: var(--links); right: var(--rechts); bottom: calc(var(--unten) * .45); text-align: right; } .sw-zahl.mitte { text-align: center !important; } .sw-zahl.links { text-align: left !important; }
+.sw-titel { position: absolute; left: var(--links); right: var(--rechts); bottom: calc(6 * var(--mm)); display: flex; justify-content: space-between; gap: 1em; padding-bottom: calc(1 * var(--mm)); font-style: italic; } .sw-titel.linie { border-bottom: .7px solid currentColor; } .sw-titel .sw-zahl { font-style: normal; } .sw-titel .links { order: -1; }

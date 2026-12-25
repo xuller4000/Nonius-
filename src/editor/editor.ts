@@ -13,6 +13,7 @@ import { blockAn, inFormel } from './befehle';
 import { ausHtml, ausText, istLatex } from './einfuegen';
 import { darstellung, setzeFokus } from './darstellung';
 import { formatschutz, istText, loescheZeichen, neuerAbsatz, schalteFormat, verbinde, zeilenumbruch } from './formatieren';
+import { neuVermessen, seitenansicht, type Seitenrufe } from './seiten';
 import { kontext, neuerStand, type Kontext } from './kontext';
 
 export interface Rufe {
@@ -209,10 +210,19 @@ export class Editor {
     ];
   }
   private erweiterungen: Extension;
+  private seitenFach = new Compartment();
+  private seitenTeil: Extension = [];
+
+  /** Schaltet zwischen A4-Blättern und fortlaufendem Text um */
+  seiten(rufe: Seitenrufe | undefined, fertig: () => void) {
+    this.seitenTeil = rufe ? seitenansicht(rufe, fertig) : [];
+    if (this.seitenFach.get(this.view.state) !== undefined) this.view.dispatch({ effects: this.seitenFach.reconfigure(this.seitenTeil) });
+  }
+  vermesse() { this.view.dispatch({ effects: neuVermessen.of(null) }); }
 
   zeige(text: string, pos = 0) {
     this.sperre = true;
-    this.view.setState(EditorState.create({ doc: text, extensions: this.erweiterungen, selection: { anchor: Math.min(pos, text.length) } }));
+    this.view.setState(EditorState.create({ doc: text, extensions: [this.erweiterungen, this.seitenFach.of(this.seitenTeil)], selection: { anchor: Math.min(pos, text.length) } }));
     this.sperre = false;
     this.view.dispatch({ effects: setzeFokus.of(this.view.hasFocus) });
     this.rufe.cursor(this.view);

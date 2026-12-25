@@ -6,6 +6,7 @@ import type { Angaben, Teil } from '../dokument/vorlage';
 import * as B from '../editor/befehle';
 import { bilderNeu } from '../editor/darstellung';
 import { Editor } from '../editor/editor';
+import { seiteAn, type Beschriftung, type Seitenrufe } from '../editor/seiten';
 import { formatiere, OHNE, schalteFormat, setzeAusrichtung } from '../editor/formatieren';
 import { klartext } from '../editor/zeichen';
 import type { Kontext } from '../editor/kontext';
@@ -40,6 +41,8 @@ export async function fenster(app: HTMLElement) {
   const textAnsicht = h('div', { class: 'ansicht text' }, blattDom);
   const mitte = h('main', {}, textAnsicht);
   const woerter = h('button', { class: 'woerter', type: 'button', title: 'Umfang der Arbeit' });
+  const blattwahl = h('div', { class: 'blattwahl segmente', role: 'group', 'aria-label': 'Ansicht des Textes' }, ...(['Seiten', 'Fortlaufend'] as const).map((t, i) => h('button', { type: 'button', title: i ? 'Ohne Seitengrenzen schreiben (⌥⌘L)' : 'Auf A4-Seiten schreiben (⌥⌘L)', onmousedown: (e: Event) => e.preventDefault(), onclick: () => { if (m.seiten !== !i) tu('seiten'); } }, t)));
+  const fussleiste = h('div', { class: 'fussleiste' }, blattwahl, woerter);
   const teiler = h('div', { class: 'teiler', role: 'separator', 'aria-orientation': 'vertical' });
   const pdfSpalte = h('section', { class: 'pdf-spalte', 'aria-label': 'PDF' });
 
@@ -84,7 +87,7 @@ export async function fenster(app: HTMLElement) {
   const rechenleiste = new Rechenleiste(() => ed.view, (c) => { const n = griechischAscii(c); return n && `\\${n}`; });
   const formatleiste = new Formatleiste(a, () => ed.view, (b) => tu(b));
   textAnsicht.prepend(formatleiste.dom);
-  textAnsicht.append(rechenleiste.dom, woerter);
+  textAnsicht.append(rechenleiste.dom, fussleiste);
 
   const cursor = (v: EditorView) => {
     const imBlock = !!B.blockAn(v);
@@ -307,6 +310,7 @@ export async function fenster(app: HTMLElement) {
       letzter = r;
       satzStatus.className = 'satz-status';
       verz.liesSeiten(r.toc ?? '');
+      if (m.seiten) ed.vermesse();
       await pdf.lade(r.pdf);
       if (erstes) setTimeout(zeigeImPdf, 250);
       return true;
@@ -360,7 +364,54 @@ export async function fenster(app: HTMLElement) {
     const z = (t: string) => t.replace(/\\(?:textcolor\[HTML\]|markiert|groesse|schrift|href)\{[^}]*\}/g, '').replace(/%<rechnung>[\s\S]*?%<\/rechnung>/g, ' ').replace(/\\begin\{(figure|table|equation|align|gather)\*?\}[\s\S]*?\\end\{\1\*?\}/g, ' ').replace(/\\(?:cite|autoref|ref|eqref|label|wert)(?:\[[^\]]*\])?\{[^}]*\}/g, ' x ').replace(/\\[a-zA-Z]+\*?/g, ' ').replace(/[{}$\\]/g, ' ').match(/[\p{L}\d][\p{L}\d'’.-]*/gu)?.length ?? 0;
     return { alle: a.kopf.kapitel.reduce((s, _, i) => s + z(a.textVon(i)), 0), hier: z(a.texte.get(datei) ?? '') };
   }
-  const zeigeUmfang = () => { woerter.textContent = `${umfang().alle.toLocaleString('de')} Wörter`; };
+  let woerterZahl = '';
+  const zeigeSeite = () => { const s = seiteAn(ed.view.state, ed.view.state.selection.main.head), t = `${s ? `Seite ${s[0]} von ${s[1]} im Kapitel · ` : ''}${woerterZahl}`; if (woerter.textContent !== t) woerter.textContent = t; };
+  const zeigeUmfang = () => { woerterZahl = `${umfang().alle.toLocaleString('de')} Wörter`; zeigeSeite(); };
+
+  // ---------- Seitenansicht ----------
+  const ROEMISCH: [number, string][] = [[100, 'C'], [90, 'XC'], [50, 'L'], [40, 'XL'], [10, 'X'], [9, 'IX'], [5, 'V'], [4, 'IV'], [1, 'I']];
+  const roemisch = (n: number) => ROEMISCH.reduce((t, [w, z]) => { while (n >= w) { t += z; n -= w; } return t; }, '');
+  const ausRoemisch = (t: string) => { let n = 0, r = t.toUpperCase(); for (const [w, z] of ROEMISCH) while (r.startsWith(z)) { n += w; r = r.slice(z.length); } return n; };
+  /** Seitenzahl aus dem letzten PDF, sonst nur dort, wo sie sicher ist */
+  const seitenzahl = (n: number) => {
+    const i = a.kopf.kapitel.findIndex((k) => k.datei === datei), kap = a.gliederung.find((x) => x.kapitel === i && x.ebene === 0);
+    const s = kap && verz.seiten.get(`inhalt:${kap.nr || klartext(kap.titel).trim()}`);
+    if (s) return /^\d+$/.test(s) ? String(Number(s) + n - 1) : roemisch(ausRoemisch(s) + n - 1);
+    return a.kopf.kapitel[i]?.teil === 'haupt' && !a.kopf.kapitel.slice(0, i).some((k) => k.teil === 'haupt') ? String(n) : '';
+  };
+  const seitenrufe: Seitenrufe = {
+    mass: () => { const g = a.kopf.gestaltung; return { mm: blattMm, oben: g.oben, unten: g.unten, links: g.links }; },
+    beschriftung: (n) => {
+      const g = a.kopf.gestaltung, zahl = seitenzahl(n), i = a.kopf.kapitel.findIndex((k) => k.datei === datei), kap = a.gliederung.find((x) => x.kapitel === i && x.ebene === 0);
+      const aussen = g.zweiseitig && Number(zahl) % 2 === 0 ? 'links' : 'rechts';
+      const ort = ({ 'unten-aussen': `unten-${aussen}`, 'unten-mitte': 'unten-mitte', 'oben-aussen': `oben-${aussen}`, keine: '' } as const)[g.seitenzahl] as Beschriftung['ort'];
+      // Die erste Seite eines Kapitels hat keine Kopfzeile, so macht es auch das PDF
+      const kopf = n === 1 ? '' : { kapitel: kap ? `${kap.nr ? `${kap.nr}  ` : ''}${klartext(kap.titel)}` : '', titel: a.kopf.angaben.titel, text: g.kopfText, keine: '' }[g.kopf];
+      return { kopf, zahl, ort, linie: n > 1 && g.kopfLinie && g.kopf !== 'keine' };
+    },
+  };
+  let blattMm = 3.78;
+  /** Blattgröße: so groß wie eingestellt, höchstens so breit wie der Platz */
+  const passeBlattAn = () => {
+    const g = a.kopf.gestaltung, s = textAnsicht.style;
+    if (!m.seiten) { for (const n of ['--schrift', '--text-zeile', '--mm', '--links', '--rechts', '--oben', '--unten']) s.removeProperty(n); return; }
+    const breite = textAnsicht.clientWidth;
+    if (!breite) return;
+    const punkt = 96 / 72.27, k = Math.min(m.schrift / (g.groesse * punkt), (breite - 44) / (210 * 96 / 25.4));
+    blattMm = Math.round(96 / 25.4 * k * 1000) / 1000;
+    s.setProperty('--schrift', `${(g.groesse * punkt * k).toFixed(3)}px`);
+    s.setProperty('--text-zeile', (({ 10: 1.2, 11: 1.242, 12: 1.213 } as Record<number, number>)[g.groesse] ?? 1.2) * g.zeile * 0.958 + '');
+    s.setProperty('--mm', `${blattMm}px`);
+    for (const n of ['links', 'rechts', 'oben', 'unten'] as const) s.setProperty(`--${n}`, `${g[n] * blattMm}px`);
+  };
+  const stelleSeiten = () => {
+    textAnsicht.classList.toggle('seiten', m.seiten);
+    [...blattwahl.children].forEach((b, i) => b.setAttribute('aria-pressed', String(m.seiten === !i)));
+    passeBlattAn();
+    ed.seiten(m.seiten ? seitenrufe : undefined, zeigeSeite);
+    zeigeSeite();
+  };
+  new ResizeObserver(() => { if (m.seiten) { passeBlattAn(); ed.vermesse(); } }).observe(textAnsicht);
   woerter.addEventListener('click', () => { const u = umfang(); menue(woerter, [{ ueber: 'Umfang' }, { text: `Dieses Kapitel: ${u.hier.toLocaleString('de')} Wörter` }, { text: `Ganze Arbeit: ${u.alle.toLocaleString('de')} Wörter` }, { text: `PDF: ${pdf.anzahl || '–'} Seiten` }]); });
 
   function alles() {
@@ -397,6 +448,7 @@ export async function fenster(app: HTMLElement) {
       case 'aus-mitte': imText((v) => setzeAusrichtung(v, 'center')); break;
       case 'aus-rechts': imText((v) => setzeAusrichtung(v, 'flushright')); break;
       case 'aus-block': imText((v) => setzeAusrichtung(v)); break;
+      case 'seiten': m.seiten = !m.seiten; a.merke({}); if (m.ansicht !== 'text') ansicht('text'); stelleSeiten(); break;
       case 'gestaltung': gestaltungsblatt(a); break;
       case 'formatleiste': m.formatleiste = !m.formatleiste; a.merke({}); textAnsicht.classList.toggle('ohne-format', !m.formatleiste); ed.view.requestMeasure(); break;
       case 'mehr': menue(leiste.querySelector('[data-befehl=mehr] .taste')!, [{ text: 'Fußnote', an: () => tu('fussnote') }, { text: 'Link …', an: () => tu('link') }, '-', { text: 'Seitenumbruch', kuerzel: '⇧⌘↩', an: () => tu('umbruch') }, { text: 'Leerraum', an: () => tu('leerraum') }, '-', { text: 'Nummerierte Liste', zeichen: 'nummern', an: () => tu('nummern') }, { text: 'Neues Kapitel …', zeichen: 'kapitel', kuerzel: '⇧⌘N', an: () => tu('kapitel') }]); break;
@@ -439,7 +491,7 @@ export async function fenster(app: HTMLElement) {
       }
     }
   }
-  const schrift = () => { rumpf.style.setProperty('--schrift', `${m.schrift}px`); ed.view.requestMeasure(); };
+  const schrift = () => { rumpf.style.setProperty('--schrift', `${m.schrift}px`); passeBlattAn(); ed.vermesse(); };
   window.nonius.beiBefehl(tu);
   window.nonius.beiTitel((t) => { titelText.textContent = t.titel; zustand.textContent = t.entwurf ? 'Noch nicht gesichert' : 'Gesichert'; entwurf = t.entwurf; });
   let entwurf = geladen.entwurf;
@@ -451,13 +503,14 @@ export async function fenster(app: HTMLElement) {
   a.bei('kapitel', zeichneGliederung);
   a.bei('quellen', () => ed.auffrischen());
   a.bei('modelle', () => { ed.auffrischen(); zeichneGliederung(); });
-  a.bei('gestaltung', () => { gestalteEditor(rumpf, a.kopf.gestaltung); ed.auffrischen(); formatleiste.zeige(); });
+  a.bei('gestaltung', () => { gestalteEditor(rumpf, a.kopf.gestaltung); passeBlattAn(); ed.auffrischen(); ed.vermesse(); formatleiste.zeige(); });
   a.bei('angaben', () => { fassung++; spaeterSetzen(); });
   a.bei('sicherung', () => { zustand.textContent = entwurf ? 'Noch nicht gesichert' : a.ungesichert ? 'Bearbeitet' : 'Gesichert'; });
   const umfangSpaeter = verzoegert(zeigeUmfang, 400);
 
   gestalteEditor(rumpf, a.kopf.gestaltung);
   textAnsicht.classList.toggle('ohne-format', !m.formatleiste);
+  stelleSeiten();
   schrift();
   rumpf.classList.toggle('ohne-seite', !m.seitenleiste);
   ed.zeige(a.texte.get(datei) ?? '', m.stellen[datei] ?? (a.texte.get(datei) ?? '').length);
