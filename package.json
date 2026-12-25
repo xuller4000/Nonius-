@@ -1,0 +1,38 @@
+{
+  "name": "nonius",
+  "productName": "Nonius",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Schreibprogramm für Abschlussarbeiten mit Rechenkern, Literatur und STEP-Import",
+  "main": "electron/main.cjs",
+  "type": "module",
+  "scripts": {
+    "dev": "vite build && electron .",
+    "build": "tsc --noEmit && vite build",
+    "test": "vitest run",
+    "e2e": "vite build && playwright test --trace off",
+    "mac": "npm run build && electron-builder --mac --arm64 --publish never"
+  },
+  "devDependencies": {
+    "@types/katex": "^0.16.8",
+    "@types/node": "^26.6.12",
+    "@types/three": "^0.188.0",
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2"
+  },
+  "dependencies": {
+    "@codemirror/autocomplete": "^6.20.4",
+    "@codemirror/commands": "^6.11.2",
+    "@codemirror/language": "^6.13.1",
+    "@codemirror/search": "^6.7.3",
+    "@codemirror/state": "^6.7.6",
+    "@codemirror/view": "^6.44.5",
+    "katex": "^0.19.2",
+    "occt-import-js": "^0.0.23",
+    "pdfjs-dist": "^6.5.438",
+    "three": "^0.188.0"
+  }
+}
