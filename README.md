@@ -34,6 +34,10 @@ Text aus Word, Pages oder dem Browser bringt beim Einsetzen Überschriften, List
 
 Eine Arbeit ist ein Dokument mit der Endung `.nonius`. Darin liegen gewöhnliche Dateien: `arbeit.tex`, die Kapitel, Bilder, `literatur.bib`. Über „Als LaTeX exportieren“ entsteht daraus ein ZIP, das sich auch in Overleaf öffnen lässt. Nonius sichert laufend und behält ältere Fassungen.
 
+## Mit Claude schreiben
+
+Unter `skill/` liegt ein Skill, mit dem Claude Arbeiten für Nonius anlegt und ändert: Kapitel, Rechnungen, Diagramme, Tabellen, Literatur und STEP-Modelle samt Bild. Er enthält Rechenkern und Prüfliste des Programms als Kommandozeile, Claude rechnet also mit demselben Code nach. `npm run skill` legt `release/nonius.skill` an, das man in Claude unter den eigenen Skills hochlädt.
+
 ## Selbst bauen
 
 ```
@@ -42,6 +46,7 @@ npm run dev          # Programm starten
 npm test             # Rechenkern, Dateiformat, echter LaTeX-Satz
 npm run e2e          # bedient das Programm wie ein Mensch (braucht playwright-core)
 ./paket/tex.sh       # auf dem Mac: LaTeX zum Mitgeben holen
+npm run skill        # Skill für Claude in release/
 npm run mac          # .dmg in release/
 ```
 

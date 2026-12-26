@@ -4,5 +4,5 @@
     "lib": ["ES2023", "DOM", "DOM.Iterable"], "types": ["vite/client", "node"], "skipLibCheck": true,
     "noEmit": true, "noFallthroughCasesInSwitch": true
   },
-  "include": ["src", "test"]
+  "include": ["src", "test", "skill"]
 }
