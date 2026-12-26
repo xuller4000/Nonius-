@@ -205,7 +205,16 @@ export function seitenansicht(rufe: Seitenrufe, fertig: () => void): Extension {
       void document.fonts.ready.then(() => this.plane());
       this.plane();
     }
-    druck(an: boolean) { (this.v as unknown as { viewState: { printing: boolean } }).viewState.printing = an; }
+    druck(an: boolean) {
+      type Zustand = { state: EditorView['state']; printing: boolean; viewportIsAppropriate?: unknown; getViewport?: unknown };
+      const z = (this.v as unknown as { viewState: Zustand }).viewState;
+      z.printing = an;
+      // „printing“ allein genügt nicht: Springt der Ausschnitt, lässt CodeMirror in langen Kapiteln die ersten Zeilen weg
+      if (an) {
+        z.viewportIsAppropriate = (p: { from: number; to: number }) => p.from === 0 && p.to === z.state.doc.length;
+        z.getViewport = () => ({ from: 0, to: z.state.doc.length });
+      } else { delete z.viewportIsAppropriate; delete z.getViewport; }
+    }
     update(u: ViewUpdate) {
       if (u.docChanged || u.geometryChanged || u.viewportChanged || u.transactions.some((t) => t.effects.some((e) => e.is(neuVermessen)))) this.plane();
     }
@@ -214,12 +223,12 @@ export function seitenansicht(rufe: Seitenrufe, fertig: () => void): Extension {
       const { v } = this;
       if (!v.dom.isConnected || !v.contentDOM.offsetWidth || v.composing) return;
       const ende = v.viewport.from === 0 && v.viewport.to === v.state.doc.length;
-      if (!ende) { this.druck(true); v.requestMeasure(); this.plane(); return; }
-      const m = rufe.mass(), roll = v.scrollDOM.scrollTop;
+      if (!ende) { v.requestMeasure(); this.plane(); return; }
+      const m = rufe.mass(), rolle = v.dom.closest<HTMLElement>('.schreibblatt') ?? v.scrollDOM, roll = rolle.scrollTop;
       v.scrollDOM.classList.add('vermisst');
       const e = vermesse(v, m);
       v.scrollDOM.classList.remove('vermisst');
-      v.scrollDOM.scrollTop = roll;
+      rolle.scrollTop = roll;
       const n = e.brueche.length + 1;
       const schluessel = JSON.stringify([e.brueche.map((b) => [b.pos, b.innen, Math.round(b.rest), Math.round(b.versatz)]), Math.round(e.schluss), m, Array.from({ length: n }, (_, i) => rufe.beschriftung(i + 1, e.brueche[i]?.pos ?? v.state.doc.length + 1))]);
       const jetzt = v.state.field(feld).brueche;

@@ -66,6 +66,14 @@ export class PdfAnsicht {
       if (p) this.beiAuswahl(t.replace(/\s+/g, ' '), p.nr, s.getRangeAt(0).getBoundingClientRect());
     });
   }
+  /** Eine Seite als Bild in der gewünschten Breite */
+  async bild(nr: number, breite: number): Promise<HTMLCanvasElement | undefined> {
+    const seite = await this.doc?.getPage(nr);
+    if (!seite) return undefined;
+    const v = seite.getViewport({ scale: (breite / seite.getViewport({ scale: 1 }).width) * Math.min(3, devicePixelRatio) }), c = h('canvas', { width: Math.floor(v.width), height: Math.floor(v.height) });
+    await seite.render({ canvas: c, viewport: v }).promise;
+    return c;
+  }
   get anzahl() { return this.seiten.length; }
 
   async lade(daten: Uint8Array | undefined) {

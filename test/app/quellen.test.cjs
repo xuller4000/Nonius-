@@ -8,7 +8,7 @@ test('Quelle aus PDF mit Belegstelle', { timeout: 60000 }, async (t) => {
   const x = await starte();
   t.after(() => ende(x));
   const w = await arbeit(x, 'Neue Arbeit');
-  await w.click('.cm-content'); await w.p('Control+End'); await w.t('Die Kerbwirkung zählt.');
+  await w.click('.aktiv .cm-content'); await w.p('Control+End'); await w.t('Die Kerbwirkung zählt.');
   await w.tu('ansicht-literatur');
   await waehlt(x.app, path.join(D, 'DIN 743-1.pdf'));
   await w.click('text=PDF wählen …');

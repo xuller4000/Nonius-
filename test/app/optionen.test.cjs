@@ -37,11 +37,11 @@ test('Kopf- und Fußzeile, Verweise, Zitate', { timeout: 60000 }, async (t) => {
   assert.match(g, /\\ohead\{Nur ein Entwurf\}/);
   assert.match(g, /\\ofoot\*\{Seite \\pagemark\{\} von \\pageref\*\{LastPage\}\{\}\}/);
   assert.match(g, /\\def\\tableautorefname\{Tab\.\}/);
-  await w.evaluate(() => { document.querySelector('.cm-scroller').scrollTop = 700; });
+  await w.evaluate(() => { document.querySelector('.schreibblatt').scrollTop = 700; });
   await w.foto('kopf-im-text');
 
   // Form eines Verweises und eines Zitats ändern
-  const verweis = w.locator('.chip.verweis').first();
+  const verweis = w.locator('[data-datei="nachweis.tex"] .chip.verweis').first();
   assert.equal((await verweis.textContent()).replace(/\s/g, ' '), 'Tab. 2.1');
   await verweis.click(); await w.foto('verweismenue');
   await w.click('.menue button:has-text("auf Seite")');
@@ -55,7 +55,7 @@ test('Kopf- und Fußzeile, Verweise, Zitate', { timeout: 60000 }, async (t) => {
   assert.match(await w.locator('.chip.zitat').first().textContent(), /Wittel u\. a\. \[2021, S\.\s47\]/);
 
   // Notiz
-  await w.click('.cm-content'); await w.p('Control+End');
+  await w.click('.aktiv .cm-content'); await w.p('Control+End');
   await w.tu('notiz'); await w.fill('.blatt input', 'Betreuung fragen, 5 % Reserve?'); await w.click('.blatt button:has-text("Übernehmen")');
   await w.waitForSelector('.chip.notiz');
   assert.match(await w.text(), /\\notiz\{Betreuung fragen, 5 \\% Reserve\?\}/);
@@ -68,7 +68,7 @@ test('Angaben: Zitierweise, Abkürzungen, Logo, Erklärung', { timeout: 60000 },
   const x = await starte();
   t.after(() => ende(x));
   const w = await arbeit(x, 'Beispiel ansehen');
-  await w.click('.cm-content'); await w.p('Control+End'); await w.p('Enter');
+  await w.click('.aktiv .cm-content'); await w.p('Control+End'); await w.p('Enter');
   await w.t('Die Finite-Elemente-Methode (FEM) hilft.');
   await waehlt(x.app, path.join(__dirname, '..', '..', 'test', 'app', 'dateien', 'logo-test.png'));
   await w.tu('angaben');
@@ -102,9 +102,9 @@ test('Einstellungen, Fokus, Ersetzen in der ganzen Arbeit, Ziel', { timeout: 600
   await w.emulateMedia({ colorScheme: 'dark' });
   await w.click('.blatt button:has-text("Fertig")');
   await w.waitForSelector('.fokus .im-fokus');
-  await w.click('.cm-content'); await w.p('Control+End'); await w.t(' Ein neuer Satz.'); await w.waitForTimeout(300);
+  await w.click('.aktiv .cm-content'); await w.p('Control+End'); await w.t(' Ein neuer Satz.'); await w.waitForTimeout(300);
   await w.foto('fokus-dunkel');
-  const mitte = await w.evaluate(() => { const v = window.__nonius.ed.view, r = v.scrollDOM.getBoundingClientRect(), c = v.coordsAtPos(v.state.selection.main.head); return (c.top - r.top) / r.height; });
+  const mitte = await w.evaluate(() => { const v = window.__nonius.ed.view, r = document.querySelector('.schreibblatt').getBoundingClientRect(), c = v.coordsAtPos(v.state.selection.main.head); return (c.top - r.top) / r.height; });
   assert.ok(mitte > 0.35 && mitte < 0.65, `Zeile steht bei ${mitte}`);
   // Ersetzen geht über Kapitel, lässt aber Marken und Rechnungen in Ruhe, und lässt sich widerrufen
   const alles = () => w.evaluate(() => [...window.__nonius.a.texte.values()].join('\n'));

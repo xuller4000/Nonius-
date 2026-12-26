@@ -36,6 +36,8 @@ const Z: Record<string, string> = {
   minus: '<path d="M4 10h12"/>',
   mehr: '<path d="M4.6 10h.1M10 10h.1M15.4 10h.1" stroke-width="2.4"/>',
   pfeil: '<path d="m5.5 8 4.5 4.5L14.5 8"/>',
+  hoch: '<path d="m5.5 12 4.5-4.5 4.5 4.5"/>',
+  runter: '<path d="m5.5 8 4.5 4.5L14.5 8"/>',
   rechts: '<path d="m8 5.5 4.5 4.5L8 14.5"/>',
   links: '<path d="M12 5.5 7.5 10l4.5 4.5"/>',
   text: '<path d="M4 5.5h12M4 8.6h12M4 11.7h12M4 14.8h7"/>',

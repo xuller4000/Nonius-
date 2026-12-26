@@ -45,9 +45,9 @@ test('Beenden mit zwei offenen Arbeiten, beide kommen wieder', { timeout: 60000 
   let y;
   t.after(() => Promise.all([ende(x), y && ende(y)]));
   const a = await arbeit(x, 'Neue Arbeit');
-  await a.click('.cm-content'); await a.p('Control+End'); await a.t('Erste Arbeit.');
+  await a.click('.aktiv .cm-content'); await a.p('Control+End'); await a.t('Erste Arbeit.');
   const b = await helfer(await naechstes(x.app, () => x.app.evaluate(({ Menu }) => { for (const m of Menu.getApplicationMenu().items) m.submenu?.items.find((i) => i.label === 'Neu')?.click(); })));
-  await b.click('.cm-content'); await b.p('Control+End'); await b.t('Zweite Arbeit.');
+  await b.click('.aktiv .cm-content'); await b.p('Control+End'); await b.t('Zweite Arbeit.');
   await beende(x);
   y = await starte(x.daten);
   while (y.app.windows().length < 2) await y.app.waitForEvent('window');

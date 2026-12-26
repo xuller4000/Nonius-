@@ -12,7 +12,7 @@ LaTeX muss nicht installiert sein. Nonius bringt Tectonic samt Paketen mit und s
 
 ## Was drin ist
 
-**Schreiben und Formatieren.** Die Formatleiste kennt Formatvorlagen, Schriftart und Größe, Textfarbe und Markierung, Ausrichtung, Listen und Zeilenabstand. Geschrieben wird auf A4-Blättern mit denselben Rändern wie im PDF, umschaltbar auf fortlaufenden Text. Unter „Gestaltung“ stellst du Schriften, Überschriften, Seitenränder, Kopf- und Fußzeile für die ganze Arbeit ein und siehst die Seite dabei. Inhalts-, Abbildungs- und Tabellenverzeichnis entstehen von selbst, ein Klick auf einen Eintrag springt in den Text.
+**Schreiben und Formatieren.** Die Formatleiste kennt Formatvorlagen, Schriftart und Größe, Textfarbe und Markierung, Ausrichtung, Listen und Zeilenabstand. Geschrieben wird auf A4-Blättern mit denselben Rändern wie im PDF, umschaltbar auf fortlaufenden Text. Alle Kapitel liegen untereinander, du scrollst wie in Word durch die ganze Arbeit; Titelseite, Verzeichnisse und Literatur erscheinen nach dem ersten PDF als fertige Seiten dazwischen. Unter „Gestaltung“ stellst du Schriften, Überschriften, Seitenränder, Kopf- und Fußzeile für die ganze Arbeit ein und siehst die Seite dabei. Inhalts-, Abbildungs- und Tabellenverzeichnis entstehen von selbst, ein Klick auf einen Eintrag springt in den Text.
 
 Text aus Word, Pages oder dem Browser bringt beim Einsetzen Überschriften, Listen, Tabellen, Links und Farben mit. Schrift und Größe kommen aus der eigenen Arbeit.
 

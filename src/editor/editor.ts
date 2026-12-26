@@ -1,7 +1,7 @@
 /** Der Texteditor */
 import { acceptCompletion, autocompletion, closeCompletion, completionKeymap, completionStatus, selectedCompletion, type CompletionContext, type CompletionResult } from '@codemirror/autocomplete';
 import { defaultKeymap, history, historyKeymap } from '@codemirror/commands';
-import { openSearchPanel, search, searchKeymap } from '@codemirror/search';
+import { selectNextOccurrence } from '@codemirror/search';
 import { Compartment, EditorState, Prec, type Extension } from '@codemirror/state';
 import { drawSelection, EditorView, keymap, placeholder } from '@codemirror/view';
 import { AUF, ZU } from '../dokument/format';
@@ -14,6 +14,7 @@ import { ausHtml, ausText, istLatex } from './einfuegen';
 import { darstellung, setzeFokus } from './darstellung';
 import { formatschutz, istText, loescheZeichen, neuerAbsatz, schalteFormat, verbinde, zeilenumbruch } from './formatieren';
 import { fokusZeile, schreibmaschine } from './fokus';
+import { fundstellen } from './suche';
 import { neuVermessen, seitenansicht, type Seitenrufe } from './seiten';
 import { kontext, neuerStand, type Kontext } from './kontext';
 
@@ -24,6 +25,19 @@ export interface Rufe {
   verweis: (v: EditorView, zeichen: boolean) => void;
   dateien: (d: File[], v: EditorView) => void;
   freieMarke: (m: string) => string;
+  suche: (weiter?: 1 | -1) => void;
+  /** Die Schreibmarke will über den Anfang oder das Ende des Kapitels hinaus */
+  rand: (richtung: 1 | -1) => boolean;
+}
+/** Steht die Schreibmarke in der ersten oder letzten sichtbaren Zeile? */
+function amRand(v: EditorView, r: 1 | -1, zeile: boolean): boolean {
+  const { main } = v.state.selection;
+  if (!main.empty || completionStatus(v.state) === 'active') return false;
+  const ziel = zeile ? v.moveVertically(main, r > 0) : v.moveByChar(main, r > 0);
+  if (ziel.head === main.head) return true;
+  if (!zeile || v.state.doc.lineAt(ziel.head).number !== (r > 0 ? v.state.doc.lines : 1)) return false;
+  const a = v.coordsAtPos(main.head), b = v.coordsAtPos(ziel.head);
+  return !!a && !!b && Math.abs(a.top - b.top) < (a.bottom - a.top) / 2;
 }
 
 function vorschlaege(k: Kontext) {
@@ -171,7 +185,7 @@ export class Editor {
     });
     const dateien = (l: DataTransfer | null) => [...(l?.files ?? [])];
     this.erweiterungen = [
-      this.kon.of(kontext.of(k)), history(), drawSelection(), search({ top: true }), EditorState.allowMultipleSelections.of(true),
+      this.kon.of(kontext.of(k)), history(), drawSelection(), fundstellen, EditorState.allowMultipleSelections.of(true),
       autocompletion({ override: [vorschlaege(k)], icons: false, defaultKeymap: false }),
       Prec.high(keymap.of([{ key: 'Enter', run: (v) => {
           if (completionStatus(v.state) === 'active') {
@@ -183,9 +197,11 @@ export class Editor {
           return enter(v);
         } }, { key: 'Tab', run: acceptCompletion }, ...completionKeymap.filter((x) => x.key !== 'Enter'), { key: 'Backspace', run: zurueck }, { key: 'Delete', run: (v) => loescheZeichen(v, true) },
         { key: 'Shift-Enter', run: (v) => !blockAn(v) && zeilenumbruch(v) }, { key: 'Mod-u', run: (v) => { if (!blockAn(v)) schalteFormat(v, 'unter'); return true; } }])), formatschutz,
-      keymap.of([...defaultKeymap, ...historyKeymap, ...searchKeymap]), eingabe, darstellung, EditorView.lineWrapping,
+      keymap.of([
+        ...([['ArrowDown', 1, true], ['ArrowUp', -1, true], ['PageDown', 1, true], ['PageUp', -1, true], ['ArrowRight', 1, false], ['ArrowLeft', -1, false]] as const).map(([key, r, z]) => ({ key, run: (v: EditorView) => amRand(v, r, z) && this.rufe.rand(r) })),
+        { key: 'Mod-f', run: () => { this.rufe.suche(); return true; } }, { key: 'Mod-g', run: () => { this.rufe.suche(1); return true; }, shift: () => { this.rufe.suche(-1); return true; } }, { key: 'Mod-d', run: selectNextOccurrence },
+        ...defaultKeymap, ...historyKeymap]), eingabe, darstellung, EditorView.lineWrapping,
       EditorView.contentAttributes.of({ lang: 'de', 'aria-label': 'Text' }), placeholder('Schreib los.'),
-      EditorState.phrases.of({ Find: 'Suchen', Replace: 'Ersetzen', next: 'Weiter', previous: 'Zurück', all: 'Alle', 'match case': 'Groß/klein', 'by word': 'Ganzes Wort', regexp: 'Muster', replace: 'Ersetzen', 'replace all': 'Alle ersetzen', close: 'Schließen', 'current match': 'Treffer', 'replaced $ matches': '$ ersetzt', 'on line': 'in Zeile' }),
       EditorView.domEventHandlers({
         drop: (e, v) => { const d = dateien(e.dataTransfer); if (!d.length) return false; e.preventDefault(); const p = v.posAtCoords({ x: e.clientX, y: e.clientY }); if (p !== null) v.dispatch({ selection: { anchor: p } }); this.rufe.dateien(d, v); return true; },
         paste: (e, v) => {
@@ -236,9 +252,14 @@ export class Editor {
     this.rufe.cursor(this.view);
   }
   auffrischen() { this.view.dispatch({ effects: neuerStand.of(null) }); }
-  springe(pos: number) {
-    this.view.dispatch({ selection: { anchor: Math.min(pos, this.view.state.doc.length) }, effects: EditorView.scrollIntoView(Math.min(pos, this.view.state.doc.length), { y: 'center' }) });
-    this.view.focus();
+  /** Der Text wurde an anderer Stelle geändert, etwa durch Ersetzen in der ganzen Arbeit */
+  gleiche(text: string) {
+    const alt = this.view.state.doc.toString();
+    let a = 0, b = 0;
+    while (a < alt.length && a < text.length && alt[a] === text[a]) a++;
+    while (b < alt.length - a && b < text.length - a && alt[alt.length - 1 - b] === text[text.length - 1 - b]) b++;
+    this.sperre = true;
+    this.view.dispatch({ changes: { from: a, to: alt.length - b, insert: text.slice(a, text.length - b) }, effects: neuerStand.of(null) });
+    this.sperre = false;
   }
-  suche() { openSearchPanel(this.view); }
 }

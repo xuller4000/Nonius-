@@ -6,7 +6,7 @@ test('Schreiben und Formatieren', { timeout: 60000 }, async (t) => {
   const x = await starte();
   t.after(() => ende(x));
   const w = await arbeit(x, 'Neue Arbeit');
-  await w.click('.cm-content'); await w.p('Control+End');
+  await w.click('.aktiv .cm-content'); await w.p('Control+End');
   await w.t('Text und '); await w.tu('fett'); await w.t('fett'); await w.tu('fett'); await w.t(' normal, 5 % & m^2.');
   await w.p('Enter'); await w.t('Zweiter Absatz mit Wort.');
   await w.p('ArrowLeft', 'Control+Shift+ArrowLeft');
@@ -81,9 +81,9 @@ test('Einfügen aus Word, Web und PDF', { timeout: 60000 }, async (t) => {
   const x = await starte();
   t.after(() => ende(x));
   const w = await arbeit(x, 'Neue Arbeit');
-  const klebe = (text, html) => w.evaluate(([h, p]) => { const d = new DataTransfer(); if (h) d.setData('text/html', h); d.setData('text/plain', p); document.querySelector('.cm-content').dispatchEvent(new ClipboardEvent('paste', { clipboardData: d, bubbles: true, cancelable: true })); }, [html, text]);
+  const klebe = (text, html) => w.evaluate(([h, p]) => { const d = new DataTransfer(); if (h) d.setData('text/html', h); d.setData('text/plain', p); document.querySelector('.aktiv .cm-content').dispatchEvent(new ClipboardEvent('paste', { clipboardData: d, bubbles: true, cancelable: true })); }, [html, text]);
   const rest = async () => (await w.text()).replace(/^[\s\S]*?\\label\{kap:einleitung\}\n+/, '');
-  await w.click('.cm-content'); await w.p('Control+End'); await w.t('Start');
+  await w.click('.aktiv .cm-content'); await w.p('Control+End'); await w.t('Start');
   await klebe('Kosten 5 % & 3 $ für A_1 {x} \\ ~');
   assert.equal(await rest(), 'StartKosten 5 \\% \\& 3 \\$ für A\\_1 \\{x\\} \\textbackslash{} \\textasciitilde{}');
   await w.p('Control+z');
